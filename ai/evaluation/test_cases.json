@@ -1,0 +1,38 @@
+[
+  {
+    "id": "silver_925_anklet_verified",
+    "description": "Illustrative silver 925 anklet bill with clean arithmetic (net weight 240g, making 500, GST 3%).",
+    "input": {
+      "net_weight_g": 240,
+      "billed_rate": 140,
+      "billed_rate_unit": "g",
+      "making_charge": 500,
+      "tax_amount": 1023,
+      "printed_total": 35123
+    },
+    "expected_arithmetic_status": "verified"
+  },
+  {
+    "id": "gold_18k_calc_error",
+    "description": "Gold 18K ring bill where printed total exceeds deterministic calculation by ₹2,500.",
+    "input": {
+      "net_weight_g": 5.2,
+      "billed_rate": 95000,
+      "billed_rate_unit": "10g",
+      "making_charge": 3500,
+      "tax_amount": 1587,
+      "printed_total": 56987
+    },
+    "expected_arithmetic_status": "calculation_error"
+  },
+  {
+    "id": "missing_purity_and_rate",
+    "description": "Incomplete bill missing purity and rate should report insufficient_data.",
+    "input": {
+      "net_weight_g": 10,
+      "billed_rate": null,
+      "printed_total": 120000
+    },
+    "expected_arithmetic_status": "insufficient_data"
+  }
+]

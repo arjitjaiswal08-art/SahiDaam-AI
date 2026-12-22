@@ -1,0 +1,85 @@
+const API_BASE = '/api/v1'
+
+function getToken() {
+  return localStorage.getItem('sahidaam_access_token')
+}
+
+async function request(path, options = {}) {
+  const headers = { ...(options.headers || {}) }
+  const token = getToken()
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+  if (!(options.body instanceof FormData) && options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json'
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+  })
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const msg = data?.error?.message || `Request failed (${res.status})`
+    const err = new Error(msg)
+    err.status = res.status
+    err.code = data?.error?.code
+    throw err
+  }
+  return data
+}
+
+export const api = {
+  health: () => request('/health'),
+
+  // Auth
+  sendOtp: (phone_number) => request('/auth/send-otp', { method: 'POST', body: JSON.stringify({ phone_number }) }),
+  verifyOtp: (payload) => request('/auth/verify-otp', { method: 'POST', body: JSON.stringify(payload) }),
+  demoLogin: () => request('/auth/demo', { method: 'POST' }),
+  me: () => request('/users/me'),
+  updateMe: (payload) => request('/users/me', { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  // Prices
+  latestPrices: (params = {}) => {
+    const qs = new URLSearchParams(params).toString()
+    return request(`/prices/latest${qs ? '?' + qs : ''}`)
+  },
+  priceHistory: (product, purity, days = 7) =>
+    request(`/prices/history?product=${product}&purity=${encodeURIComponent(purity)}&days=${days}`),
+  priceSources: () => request('/prices/sources'),
+  comparePrice: (params) => request(`/prices/compare?${new URLSearchParams(params).toString()}`),
+
+  // Bills
+  listSamples: () => request('/bills/samples'),
+  createSample: (sample_id, auto_analyze = false, language = 'hi') =>
+    request('/bills/sample', { method: 'POST', body: JSON.stringify({ sample_id, auto_analyze, language }) }),
+  uploadBill: (file) => {
+    const form = new FormData()
+    if (file) form.append('file', file)
+    return request('/bills/upload', { method: 'POST', body: form })
+  },
+  listBills: () => request('/bills'),
+  getBill: (id) => request(`/bills/${id}`),
+  updateBillItems: (id, payload) => request(`/bills/${id}/items`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  analyzeBill: (id, language = 'hi') => request(`/bills/${id}/analyze`, { method: 'POST', body: JSON.stringify({ language }) }),
+  deleteBill: (id) => request(`/bills/${id}`, { method: 'DELETE' }),
+  billFileUrl: async (id) => {
+    const token = getToken()
+    const res = await fetch(`${API_BASE}/bills/${id}/file`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) return null
+    const blob = await res.blob()
+    return URL.createObjectURL(blob)
+  },
+
+  // AI
+  explainBill: (bill_id, language) => request('/ai/explain', { method: 'POST', body: JSON.stringify({ bill_id, language }) }),
+  chat: (payload) => request('/ai/chat', { method: 'POST', body: JSON.stringify(payload) }),
+  getConversations: (bill_id) => request(`/ai/conversations${bill_id ? '?bill_id=' + bill_id : ''}`),
+
+  // Admin
+  adminOverview: () => request('/admin/overview'),
+  toggleSource: (id, is_active) => request(`/admin/sources/${id}`, { method: 'PATCH', body: JSON.stringify({ is_active }) }),
+}

@@ -1,0 +1,356 @@
+import json
+from pathlib import Path
+
+import requests
+from flask import current_app
+
+from app.utils.formatting import format_inr
+
+SYSTEM_PROMPT_PATH = Path(__file__).resolve().parents[3] / "ai" / "prompts" / "system_prompt.txt"
+
+SUPPORTED_LANGUAGES = {
+    "hi": {"name": "हिन्दी", "english_name": "Hindi", "speech_locale": "hi-IN"},
+    "en": {"name": "English", "english_name": "English", "speech_locale": "en-IN"},
+    "bho": {"name": "भोजपुरी", "english_name": "Bhojpuri", "speech_locale": "hi-IN"},
+    "mr": {"name": "मराठी", "english_name": "Marathi", "speech_locale": "mr-IN"},
+    "ta": {"name": "தமிழ்", "english_name": "Tamil", "speech_locale": "ta-IN"},
+}
+
+
+def _load_system_prompt() -> str:
+    if SYSTEM_PROMPT_PATH.exists():
+        return SYSTEM_PROMPT_PATH.read_text(encoding="utf-8")
+    return "You are SahiDaam AI, an Indian consumer bill-understanding assistant."
+
+
+def _generate_deterministic_explanation(bill_dict: dict, calc: dict, comparisons: list[dict], language: str) -> str:
+    lang = language if language in SUPPORTED_LANGUAGES else "hi"
+    arith = calc.get("arithmetic_status", "insufficient_data")
+    totals = calc.get("totals", {})
+    items = calc.get("items", [])
+
+    if lang == "en":
+        return _explain_en(bill_dict, arith, totals, items, comparisons, calc)
+    if lang == "bho":
+        return _explain_bho(bill_dict, arith, totals, items, comparisons, calc)
+    if lang == "mr":
+        return _explain_mr(bill_dict, arith, totals, items, comparisons, calc)
+    if lang == "ta":
+        return _explain_ta(bill_dict, arith, totals, items, comparisons, calc)
+    return _explain_hi(bill_dict, arith, totals, items, comparisons, calc)
+
+
+def _explain_hi(bill, arith, totals, items, comparisons, calc) -> str:
+    lines = []
+    shop = bill.get("shop_name") or "दुकान"
+    if arith == "insufficient_data":
+        lines.append(f"{shop} के इस बिल की पूरी जांच के लिए कुछ ज़रूरी जानकारी अधूरी है।")
+        if calc.get("missing_fields"):
+            lines.append("कृपया शुद्धता (22K/18K/925), नेट वज़न, दर और कुल बिल राशि भरकर दोबारा जांच करें।")
+        lines.append("नोट: हम बिना पक्की जानकारी के कोई कीमत या हिसाब अनुमान से नहीं बनाते।")
+        return "\n".join(lines)
+
+    if items:
+        it = items[0]
+        metal_hi = "सोना" if it.get("metal") == "gold" else ("चांदी" if it.get("metal") == "silver" else "सामान")
+        purity_txt = f"{it.get('purity')} शुद्धता" if it.get("purity") else "अस्पष्ट शुद्धता"
+        lines.append(f"आपने {shop} से {it.get('net_weight_g')} ग्राम {metal_hi} ({purity_txt}) खरीदा है।")
+        lines.append(f"धातु की कीमत: {format_inr(totals.get('metal_value'))}।")
+
+    if totals.get("making_charge", 0) > 0:
+        lines.append(f"बनाने की मजदूरी (मेकिंग चार्ज): {format_inr(totals.get('making_charge'))}।")
+    if totals.get("wastage_charge", 0) > 0:
+        lines.append(f"वेस्टेज चार्ज: {format_inr(totals.get('wastage_charge'))}।")
+    if totals.get("stone_charge", 0) > 0:
+        lines.append(f"नग/स्टोन चार्ज: {format_inr(totals.get('stone_charge'))}।")
+    if totals.get("discount", 0) > 0:
+        lines.append(f"छूट (डिस्काउंट): -{format_inr(totals.get('discount'))}।")
+    if totals.get("tax_amount", 0) > 0:
+        lines.append(f"टैक्स / GST: {format_inr(totals.get('tax_amount'))}।")
+
+    if arith == "calculation_error":
+        diff = totals.get("difference", 0)
+        direction = "ज़्यादा" if diff > 0 else "कम"
+        lines.append(
+            f"ध्यान दें (हिसाब में अंतर): सही जोड़ {format_inr(totals.get('expected_amount'))} बनता है, "
+            f"जबकि बिल पर {format_inr(totals.get('billed_amount'))} लिखा है ({format_inr(abs(diff))} {direction})। "
+            "दुकानदार से इसका विवरण शांति से पूछ लें।"
+        )
+    else:
+        lines.append(f"हिसाब सही है: कुल बिल {format_inr(totals.get('billed_amount'))} जोड़ से मेल खाता है।")
+
+    for cmp_item in comparisons:
+        if cmp_item.get("price_status") == "insufficient_data":
+            lines.append(f"बाज़ार भाव तुलना: {cmp_item.get('reason')}")
+        else:
+            mode_txt = "लाइव भाव" if cmp_item.get("is_live") else "रेफरेंस स्नैपशॉट (GST और मेकिंग छोड़कर)"
+            pct = cmp_item.get("difference_pct", 0)
+            cmp_word = "ऊपर" if pct > 0 else ("नीचे" if pct < 0 else "बराबर")
+            lines.append(
+                f"बाज़ार भाव तुलना ({cmp_item.get('purity')}, {mode_txt}, {cmp_item.get('observed_at_ist')}): "
+                f"आपसे {format_inr(cmp_item.get('billed_rate_per_g'))}/ग्राम लिया गया, "
+                f"रेफरेंस भाव {format_inr(cmp_item.get('reference_rate_per_g'))}/ग्राम है "
+                f"({abs(pct):.2f}% {cmp_word})। स्रोत: {cmp_item.get('source_name')}।"
+            )
+            if cmp_item.get("is_purity_adjusted"):
+                lines.append("नोट: 925 चांदी की तुलना 999 के 92.5% अनुमानित भाव से की गई है।")
+            if abs(pct) > cmp_item.get("threshold_pct", 5.0):
+                lines.append("यह अंतर स्थानीय दर, मेकिंग या डिज़ाइन के कारण हो सकता है — इसे सीधे धोखा न मानें, बस दुकानदार से रेट का आधार पूछें।")
+
+    lines.append("महत्वपूर्ण: यह जांच केवल बिल के हिसाब और रेफरेंस भाव के लिए है; असली धातु की शुद्धता की पुष्टि केवल BIS हॉलमार्क / जांच केंद्र से होती है।")
+    return "\n".join(lines)
+
+
+def _explain_en(bill, arith, totals, items, comparisons, calc) -> str:
+    lines = []
+    shop = bill.get("shop_name") or "the shop"
+    if arith == "insufficient_data":
+        lines.append(f"Some essential details are missing to verify this bill from {shop}.")
+        lines.append("Please confirm purity (22K/18K/925), net weight, billed rate, and grand total, then re-run verification.")
+        lines.append("SahiDaam AI never guesses or invents missing financial figures.")
+        return "\n".join(lines)
+
+    if items:
+        it = items[0]
+        purity_txt = it.get("purity") or "unspecified purity"
+        lines.append(f"You purchased {it.get('net_weight_g')}g of {it.get('metal')} ({purity_txt}) from {shop}.")
+        lines.append(f"Metal value: {format_inr(totals.get('metal_value'))}.")
+
+    if totals.get("making_charge", 0) > 0:
+        lines.append(f"Making charges: {format_inr(totals.get('making_charge'))}.")
+    if totals.get("wastage_charge", 0) > 0:
+        lines.append(f"Wastage charges: {format_inr(totals.get('wastage_charge'))}.")
+    if totals.get("stone_charge", 0) > 0:
+        lines.append(f"Stone/other charges: {format_inr(totals.get('stone_charge'))}.")
+    if totals.get("discount", 0) > 0:
+        lines.append(f"Discount applied: -{format_inr(totals.get('discount'))}.")
+    if totals.get("tax_amount", 0) > 0:
+        lines.append(f"Tax / GST: {format_inr(totals.get('tax_amount'))}.")
+
+    if arith == "calculation_error":
+        diff = totals.get("difference", 0)
+        word = "higher" if diff > 0 else "lower"
+        lines.append(
+            f"Calculation mismatch: The deterministic sum is {format_inr(totals.get('expected_amount'))}, "
+            f"while the printed bill shows {format_inr(totals.get('billed_amount'))} "
+            f"({format_inr(abs(diff))} {word}). Politely ask the jeweller to review the total."
+        )
+    else:
+        lines.append(f"Arithmetic verified: The final total of {format_inr(totals.get('billed_amount'))} matches the itemized calculation.")
+
+    for cmp_item in comparisons:
+        if cmp_item.get("price_status") == "insufficient_data":
+            lines.append(f"Market comparison: {cmp_item.get('reason')}")
+        else:
+            mode_txt = "live feed" if cmp_item.get("is_live") else "cached benchmark snapshot (excl. GST & making)"
+            pct = cmp_item.get("difference_pct", 0)
+            cmp_word = "above" if pct > 0 else ("below" if pct < 0 else "equal to")
+            lines.append(
+                f"Market comparison ({cmp_item.get('purity')}, {mode_txt}, {cmp_item.get('observed_at_ist')}): "
+                f"billed {format_inr(cmp_item.get('billed_rate_per_g'))}/g vs benchmark "
+                f"{format_inr(cmp_item.get('reference_rate_per_g'))}/g ({abs(pct):.2f}% {cmp_word}). "
+                f"Source: {cmp_item.get('source_name')}."
+            )
+            if cmp_item.get("is_purity_adjusted"):
+                lines.append("Note: Silver 925 is compared against a 92.5% purity-adjusted estimate of Silver 999.")
+            if abs(pct) > cmp_item.get("threshold_pct", 5.0):
+                lines.append("A rate difference can reflect local market margins or design pricing — it does not automatically indicate dishonesty.")
+
+    lines.append("Disclaimer: This report checks arithmetic and reference prices only. It does not certify physical purity or BIS hallmark authenticity.")
+    return "\n".join(lines)
+
+
+def _explain_bho(bill, arith, totals, items, comparisons, calc) -> str:
+    if arith == "insufficient_data":
+        return "एह बिल के पूरा जांच खातिर कुछ जानकारी कम बा (शुद्धता, वज़न, भा भाव)। कृपया फोटो से देख के सही जानकारी भरीं।"
+    base = _explain_hi(bill, arith, totals, items, comparisons, calc)
+    return "राउर बिल के सरल भोजपुरी-हिन्दी हिसाब:\n" + base
+
+
+def _explain_mr(bill, arith, totals, items, comparisons, calc) -> str:
+    if arith == "insufficient_data":
+        return "या बिलाची पूर्ण तपासणी करण्यासाठी शुद्धता (22K/18K/925), निव्वळ वजन आणि दर यांची माहिती आवश्यक आहे. कृपया ती भरून पुन्हा तपासा."
+    lines = [
+        f"धातूची किंमत: {format_inr(totals.get('metal_value'))}.",
+        f"मेकिंग चार्ज: {format_inr(totals.get('making_charge', 0))}.",
+        f"कर / GST: {format_inr(totals.get('tax_amount', 0))}.",
+    ]
+    if arith == "calculation_error":
+        lines.append(
+            f"गणितात फरक आढळला: योग्य बेरीज {format_inr(totals.get('expected_amount'))}, "
+            f"बिलावरील रक्कम {format_inr(totals.get('billed_amount'))}."
+        )
+    else:
+        lines.append(f"बिलाची बेरीज योग्य आहे: एकूण {format_inr(totals.get('billed_amount'))}.")
+    lines.append("टीप: ही केवळ बिल गणित व संदर्भ दराची माहिती आहे; प्रत्यक्ष शुद्धतेची खात्री BIS हॉलमार्कनेच होते.")
+    return "\n".join(lines)
+
+
+def _explain_ta(bill, arith, totals, items, comparisons, calc) -> str:
+    if arith == "insufficient_data":
+        return "இந்த பில்லை சரிபார்க்க தூய்மை (22K/18K/925), நிகர எடை மற்றும் விலை விவரங்கள் தேவை. அவற்றை உள்ளிட்டு மீண்டும் சரிபார்க்கவும்."
+    lines = [
+        f"உலோக மதிப்பு: {format_inr(totals.get('metal_value'))}.",
+        f"செய்கூலி (Making charge): {format_inr(totals.get('making_charge', 0))}.",
+        f"வரி / GST: {format_inr(totals.get('tax_amount', 0))}.",
+    ]
+    if arith == "calculation_error":
+        lines.append(
+            f"கணக்கீட்டு வித்தியாசம்: சரியான கூட்டுத்தொகை {format_inr(totals.get('expected_amount'))}, "
+            f"பில் தொகை {format_inr(totals.get('billed_amount'))}."
+        )
+    else:
+        lines.append(f"கணக்கீடு சரியாக உள்ளது: மொத்தம் {format_inr(totals.get('billed_amount'))}.")
+    lines.append("குறிப்பு: இது பில் கணக்கீடு மற்றும் சந்தை குறிப்பு விலை ஒப்பீடு மட்டுமே. BIS ஹால்மார்க் மூலம் மட்டுமே தூய்மையை உறுதி செய்ய முடியும்.")
+    return "\n".join(lines)
+
+
+def _call_gemini(user_prompt: str) -> str | None:
+    api_key = current_app.config.get("GEMINI_API_KEY")
+    if not api_key:
+        return None
+    model = current_app.config.get("GEMINI_MODEL", "gemini-2.5-flash")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    payload = {
+        "system_instruction": {"parts": [{"text": _load_system_prompt()}]},
+        "contents": [{"parts": [{"text": user_prompt}]}],
+        "generationConfig": {"temperature": 0.2},
+    }
+    try:
+        resp = requests.post(url, json=payload, timeout=25)
+        resp.raise_for_status()
+        return resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+    except Exception as exc:
+        current_app.logger.warning("Gemini explanation failed, falling back to template: %s", exc)
+        return None
+
+
+def generate_bill_explanation(bill_dict: dict, calc: dict, comparisons: list[dict], language: str = "hi") -> tuple[str, str]:
+    lang = language if language in SUPPORTED_LANGUAGES else "hi"
+    lang_name = SUPPORTED_LANGUAGES[lang]["english_name"]
+
+    if current_app.config.get("GEMINI_API_KEY"):
+        context = {
+            "bill": {"shop_name": bill_dict.get("shop_name"), "bill_date": bill_dict.get("bill_date")},
+            "deterministic_calculation": calc,
+            "benchmark_comparisons": comparisons,
+        }
+        prompt = (
+            f"Explain this verified bill analysis in simple {lang_name} for an everyday Indian consumer. "
+            "Use ONLY the numbers below. Mention source name, purity, timestamp, and whether the rate is live or a snapshot. "
+            "Never accuse the shopkeeper of fraud.\n\n"
+            + json.dumps(context, ensure_ascii=False, indent=2)
+        )
+        llm_text = _call_gemini(prompt)
+        if llm_text:
+            return llm_text, current_app.config.get("GEMINI_MODEL", "gemini-2.5-flash")
+
+    return _generate_deterministic_explanation(bill_dict, calc, comparisons, lang), "deterministic-template-v1"
+
+
+def answer_user_question(question: str, language: str = "hi", analysis_context: dict | None = None, bill_dict: dict | None = None) -> tuple[str, str]:
+    lang = language if language in SUPPORTED_LANGUAGES else "hi"
+    q_lower = (question or "").strip().lower()
+
+    if current_app.config.get("GEMINI_API_KEY"):
+        ctx_str = json.dumps(
+            {"bill": bill_dict, "analysis": analysis_context},
+            ensure_ascii=False,
+        ) if analysis_context else "No specific bill is currently selected."
+        prompt = (
+            f"User language: {SUPPORTED_LANGUAGES[lang]['english_name']}.\n"
+            f"Verified backend context: {ctx_str}\n\n"
+            f"Customer question: {question}\n"
+            "Answer concisely, politely, strictly grounded in the context."
+        )
+        llm_text = _call_gemini(prompt)
+        if llm_text:
+            return llm_text, current_app.config.get("GEMINI_MODEL", "gemini-2.5-flash")
+
+    # Deterministic grounded Q&A fallback
+    if not analysis_context:
+        if lang == "en":
+            return (
+                "Please scan or select a bill first so I can answer exact questions about its making charges, GST, weight, purity, or rate comparison.",
+                "deterministic-qa-v1",
+            )
+        return (
+            "कृपया पहले कोई बिल चुनें या स्कैन करें, ताकि मैं उसके मेकिंग चार्ज, GST, वज़न, शुद्धता और बाज़ार भाव का सही-सही जवाब दे सकूँ।",
+            "deterministic-qa-v1",
+        )
+
+    breakdown = analysis_context.get("breakdown") or {}
+    totals = breakdown.get("totals") or {}
+    items = breakdown.get("items") or []
+    comparisons = analysis_context.get("comparisons") or []
+    arith = analysis_context.get("arithmetic_status")
+
+    if any(w in q_lower for w in ("making", "मजदूरी", "मेकिंग", "wastage", "वेस्टेज", "banwai", "बनवाई")):
+        mc = totals.get("making_charge", 0)
+        wc = totals.get("wastage_charge", 0)
+        if lang == "en":
+            return f"Making charge on this bill is {format_inr(mc)}" + (f" and wastage charge is {format_inr(wc)}." if wc else ".") + " This is separate from the metal value.", "deterministic-qa-v1"
+        return f"इस बिल में आपसे {format_inr(mc)} मेकिंग चार्ज लिया गया है" + (f" और {format_inr(wc)} वेस्टेज चार्ज जोड़ा गया है।" if wc else "।") + " यह धातु की कीमत से अलग है।", "deterministic-qa-v1"
+
+    if any(w in q_lower for w in ("gst", "tax", "टैक्स", "जीएसटी")):
+        tx = totals.get("tax_amount", 0)
+        if lang == "en":
+            return f"Total tax/GST on this bill is {format_inr(tx)}. Jewellery in India commonly attracts 3% GST on metal value + making charges.", "deterministic-qa-v1"
+        return f"इस बिल में कुल टैक्स/GST {format_inr(tx)} जोड़ा गया है। भारत में आमतौर पर सोने-चांदी के गहनों पर 3% GST लगता है।", "deterministic-qa-v1"
+
+    if any(w in q_lower for w in ("weight", "वज़न", "वजन", "purity", "शुद्धता", "carat", "कैरेट", "22k", "18k", "925", "hallmark", "हॉलमार्क")):
+        if items:
+            it = items[0]
+            if lang == "en":
+                return (
+                    f"Extracted net weight is {it.get('net_weight_g')}g with purity '{it.get('purity') or 'unspecified'}'. "
+                    "Note: SahiDaam AI cannot verify physical purity or BIS hallmark authenticity from a bill photo.",
+                    "deterministic-qa-v1",
+                )
+            return (
+                f"बिल के अनुसार नेट वज़न {it.get('net_weight_g')} ग्राम और शुद्धता '{it.get('purity') or 'अस्पष्ट'}' है। "
+                "नोट: बिल देखकर असली धातु की शुद्धता की गारंटी नहीं दी जा सकती — इसके लिए BIS हॉलमार्क (HUID) जांचें।",
+                "deterministic-qa-v1",
+            )
+
+    if any(w in q_lower for w in ("rate", "price", "भाव", "दाम", "ज़्यादा", "ज्यादा", "overcharge", "fair", "सही", "महंगा", "extra")):
+        if comparisons and comparisons[0].get("price_status") != "insufficient_data":
+            c = comparisons[0]
+            pct = c.get("difference_pct", 0)
+            src = c.get("source_name")
+            ts = c.get("observed_at_ist")
+            word_hi = "ऊपर" if pct > 0 else "नीचे"
+            word_en = "above" if pct > 0 else "below"
+            if lang == "en":
+                return (
+                    f"The billed rate is {format_inr(c.get('billed_rate_per_g'))}/g vs benchmark {format_inr(c.get('reference_rate_per_g'))}/g "
+                    f"({abs(pct):.2f}% {word_en}). Source: {src} ({ts}, excl. GST & making). "
+                    "A difference alone does not mean dishonesty — retail rates vary by location and design.",
+                    "deterministic-qa-v1",
+                )
+            return (
+                f"आपसे {format_inr(c.get('billed_rate_per_g'))}/ग्राम दर लगाई गई है, जबकि रेफरेंस भाव {format_inr(c.get('reference_rate_per_g'))}/ग्राम है "
+                f"({abs(pct):.2f}% {word_hi})। स्रोत: {src} ({ts}, GST व मेकिंग छोड़कर)। "
+                "केवल दर के अंतर को धोखा नहीं मानना चाहिए — स्थानीय बाजार और डिज़ाइन से भाव बदल सकता है।",
+                "deterministic-qa-v1",
+            )
+
+    if any(w in q_lower for w in ("total", "sum", "calculation", "हिसाब", "जोड़", "error", "गलती", "correct")):
+        if arith == "calculation_error":
+            if lang == "en":
+                return (
+                    f"Calculation error detected: expected total is {format_inr(totals.get('expected_amount'))}, "
+                    f"but printed total is {format_inr(totals.get('billed_amount'))} (difference: {format_inr(abs(totals.get('difference', 0)))}).",
+                    "deterministic-qa-v1",
+                )
+            return (
+                f"हिसाब में अंतर मिला है: सही जोड़ {format_inr(totals.get('expected_amount'))} होना चाहिए, "
+                f"जबकि बिल पर {format_inr(totals.get('billed_amount'))} लिखा है ({format_inr(abs(totals.get('difference', 0)))} का अंतर)।",
+                "deterministic-qa-v1",
+            )
+        if arith == "verified":
+            if lang == "en":
+                return f"The bill arithmetic is verified: calculated total {format_inr(totals.get('expected_amount'))} matches printed total {format_inr(totals.get('billed_amount'))}.", "deterministic-qa-v1"
+            return f"बिल का जोड़ पूरी तरह सही है: कुल {format_inr(totals.get('billed_amount'))} हिसाब से मेल खाता है।", "deterministic-qa-v1"
+
+    return analysis_context.get("explanation") or _generate_deterministic_explanation(bill_dict or {}, breakdown, comparisons, lang), "deterministic-qa-v1"

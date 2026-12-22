@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SahiDaamBillExtraction",
+  "type": "object",
+  "required": ["document_type", "currency", "items", "invoice_total"],
+  "properties": {
+    "document_type": {
+      "type": "string",
+      "enum": ["jewellery_invoice", "bullion_receipt", "general_receipt", "unknown"]
+    },
+    "shop_name": { "type": ["string", "null"] },
+    "bill_number": { "type": ["string", "null"] },
+    "bill_date": { "type": ["string", "null"], "description": "ISO date YYYY-MM-DD" },
+    "currency": { "type": "string", "default": "INR" },
+    "subtotal": { "type": ["number", "null"] },
+    "tax_total": { "type": ["number", "null"] },
+    "discount_total": { "type": ["number", "null"] },
+    "invoice_total": { "type": ["number", "null"] },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["description", "metal"],
+        "properties": {
+          "description": { "type": "string" },
+          "metal": { "type": "string", "enum": ["gold", "silver", "other"] },
+          "purity": { "type": ["string", "null"], "description": "e.g., 24K, 22K, 18K, 14K, 999, 925" },
+          "gross_weight_g": { "type": ["number", "null"] },
+          "net_weight_g": { "type": ["number", "null"] },
+          "unit": { "type": "string", "enum": ["g", "10g", "kg"], "default": "g" },
+          "billed_rate": { "type": ["number", "null"] },
+          "billed_rate_unit": { "type": "string", "enum": ["g", "10g", "kg"], "default": "g" },
+          "making_charge": { "type": ["number", "null"] },
+          "wastage_charge": { "type": ["number", "null"] },
+          "stone_charge": { "type": ["number", "null"] },
+          "other_charge": { "type": ["number", "null"] },
+          "discount": { "type": ["number", "null"] },
+          "tax_amount": { "type": ["number", "null"] },
+          "line_total": { "type": ["number", "null"] },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    }
+  }
+}

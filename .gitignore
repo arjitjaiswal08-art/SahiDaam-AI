@@ -1,0 +1,25 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+backend/.venv/
+backend/sahidaam.db
+backend/uploads/
+*.db
+
+# Node / Vite
+web/node_modules/
+web/dist/
+node_modules/
+dist/
+
+# Deployment / OS
+.vercel/
+.DS_Store
+*.log

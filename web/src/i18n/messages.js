@@ -1,0 +1,102 @@
+export const SUPPORTED_LANGUAGES = [
+  { code: 'hi', label: 'हिन्दी', speechLocale: 'hi-IN' },
+  { code: 'en', label: 'English', speechLocale: 'en-IN' },
+  { code: 'bho', label: 'भोजपुरी', speechLocale: 'hi-IN' },
+  { code: 'mr', label: 'मराठी', speechLocale: 'mr-IN' },
+  { code: 'ta', label: 'தமிழ்', speechLocale: 'ta-IN' },
+]
+
+export const UI = {
+  hi: {
+    tagline: 'सही दाम, सही हिसाब, सही जानकारी।',
+    nav: {
+      home: 'होम',
+      scan: 'बिल स्कैन',
+      prices: 'बाजार भाव',
+      ai: 'AI से पूछें',
+      history: 'मेरे बिल',
+      profile: 'प्रोफाइल',
+    },
+    home: {
+      greeting: 'नमस्ते! आपका सही दाम साथी',
+      heroDesc: 'किसी भी सोने या चांदी के बिल की फोटो लें — हिसाब, मेकिंग चार्ज, GST और बाजार भाव तुरंत अपनी भाषा में समझें।',
+      scanCta: 'अपना बिल स्कैन करें',
+      sampleCta: 'उदाहरण बिल देखें',
+      ratesTitle: 'आज के रेफरेंस बाजार भाव',
+      samplesTitle: 'तुरंत टेस्ट करें — उदाहरण बिल',
+      gold22: 'सोना 22K (916)',
+      gold24: 'सोना 24K (999)',
+      silver999: 'चांदी 999',
+      silver925: 'चांदी 925 (अनुमानित)',
+      per10g: 'प्रति 10 ग्राम',
+      perKg: 'प्रति किलो',
+      snapshotBadge: 'रेफरेंस स्नैपशॉट (GST/मेकिंग छोड़कर)',
+      liveBadge: 'लाइव भाव',
+      quickActions: 'मुख्य सुविधाएं',
+    },
+    status: {
+      verified: 'सही / मेल खाता है',
+      needs_review: 'जांच ज़रूरी',
+      calculation_error: 'जोड़ में अंतर',
+      insufficient_data: 'जानकारी अधूरी',
+    },
+    common: {
+      listen: 'सुनें',
+      stop: 'रोकें',
+      speak: 'बोलकर पूछें',
+      send: 'भेजें',
+      save: 'सहेजें',
+      delete: 'हटाएं',
+      back: 'वापस',
+      loading: 'लोड हो रहा है...',
+    },
+  },
+  en: {
+    tagline: 'Fair Price, Clear Math, Trusted Info.',
+    nav: {
+      home: 'Home',
+      scan: 'Scan Bill',
+      prices: 'Market Rates',
+      ai: 'Ask AI',
+      history: 'My Bills',
+      profile: 'Profile',
+    },
+    home: {
+      greeting: 'Namaste! Your trusted price companion',
+      heroDesc: 'Photograph any gold or silver bill to verify calculations, making charges, GST, and benchmark market rates in your language.',
+      scanCta: 'Scan Your Bill',
+      sampleCta: 'Try Sample Bill',
+      ratesTitle: 'Reference Bullion Benchmarks',
+      samplesTitle: 'Try Instantly — Illustrative Sample Bills',
+      gold22: 'Gold 22K (916)',
+      gold24: 'Gold 24K (999)',
+      silver999: 'Silver 999',
+      silver925: 'Silver 925 (Adjusted)',
+      per10g: 'per 10 grams',
+      perKg: 'per kg',
+      snapshotBadge: 'Benchmark Snapshot (Excl. GST & Making)',
+      liveBadge: 'Live Feed',
+      quickActions: 'Quick Actions',
+    },
+    status: {
+      verified: 'Verified',
+      needs_review: 'Needs Review',
+      calculation_error: 'Calculation Error',
+      insufficient_data: 'Insufficient Data',
+    },
+    common: {
+      listen: 'Listen',
+      stop: 'Stop',
+      speak: 'Ask by Voice',
+      send: 'Send',
+      save: 'Save',
+      delete: 'Delete',
+      back: 'Back',
+      loading: 'Loading...',
+    },
+  },
+}
+
+export function t(lang) {
+  return UI[lang] || UI.hi
+}
