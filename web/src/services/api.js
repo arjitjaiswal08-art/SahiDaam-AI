@@ -4,7 +4,7 @@ function getToken() {
   return localStorage.getItem('sahidaam_access_token')
 }
 
-async function request(path, options = {}) {
+async function request(path, options = {}, _retried = false) {
   const headers = { ...(options.headers || {}) }
   const token = getToken()
   if (token) {
@@ -18,6 +18,23 @@ async function request(path, options = {}) {
     ...options,
     headers,
   })
+
+  // Handle serverless cold-start / expired session seamlessly for demo users
+  if (res.status === 401 && !_retried && !path.startsWith('/auth/')) {
+    try {
+      const demoRes = await fetch(`${API_BASE}/auth/demo`, { method: 'POST' })
+      if (demoRes.ok) {
+        const demoData = await demoRes.json()
+        if (demoData.access_token) {
+          localStorage.setItem('sahidaam_access_token', demoData.access_token)
+          if (demoData.refresh_token) localStorage.setItem('sahidaam_refresh_token', demoData.refresh_token)
+          return request(path, options, true)
+        }
+      }
+    } catch {
+      // fall through to normal error handling
+    }
+  }
 
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {

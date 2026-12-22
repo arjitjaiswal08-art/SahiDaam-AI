@@ -248,15 +248,105 @@ def generate_bill_explanation(bill_dict: dict, calc: dict, comparisons: list[dic
     return _generate_deterministic_explanation(bill_dict, calc, comparisons, lang), "deterministic-template-v1"
 
 
+def _answer_general_question(q_lower: str, lang: str) -> str:
+    from app.services.price_service import get_latest_rates
+
+    rates = get_latest_rates()
+    rate_map = {(r["product"], r["purity"]): r for r in rates}
+    g24 = rate_map.get(("gold", "24K"))
+    g22 = rate_map.get(("gold", "22K"))
+    g18 = rate_map.get(("gold", "18K"))
+    s999 = rate_map.get(("silver", "999"))
+    s925 = rate_map.get(("silver", "925"))
+
+    if any(w in q_lower for w in ("rate", "price", "भाव", "दाम", "आज", "today", "market")):
+        if g22 and s999:
+            if lang == "en":
+                return (
+                    f"Reference Bullion Benchmark ({g22['observed_at_ist']}, Excl. 3% GST & Making):\n"
+                    f"• Gold 24K (999): {format_inr(g24['reference_price'])} / 10g\n"
+                    f"• Gold 22K (916): {format_inr(g22['reference_price'])} / 10g\n"
+                    f"• Gold 18K (750): {format_inr(g18['reference_price'])} / 10g\n"
+                    f"• Silver 999: {format_inr(s999['reference_price'])} / kg\n"
+                    f"• Silver 925 (purity-adjusted): {format_inr(s925['reference_price'])} / kg\n"
+                    f"Source: {g22['source_name']} (cached snapshot)."
+                )
+            return (
+                f"रेफरेंस बाज़ार भाव ({g22['observed_at_ist']}, 3% GST व मेकिंग छोड़कर):\n"
+                f"• सोना 24K (999): {format_inr(g24['reference_price'])} / 10 ग्राम\n"
+                f"• सोना 22K (916): {format_inr(g22['reference_price'])} / 10 ग्राम\n"
+                f"• सोना 18K (750): {format_inr(g18['reference_price'])} / 10 ग्राम\n"
+                f"• चांदी 999: {format_inr(s999['reference_price'])} / किलो\n"
+                f"• चांदी 925 (अनुमानित): {format_inr(s925['reference_price'])} / किलो\n"
+                f"स्रोत: {g22['source_name']}।"
+            )
+
+    if any(w in q_lower for w in ("925", "999", "purity", "शुद्धता", "carat", "कैरेट", "22k", "24k", "18k", "hallmark", "हॉलमार्क", "huid")):
+        if lang == "en":
+            return (
+                "Gold & Silver Purity Guide:\n"
+                "• 24K (999): 99.9% pure gold (coins/bars, too soft for most jewellery).\n"
+                "• 22K (916): 91.6% pure gold — standard for Indian wedding jewellery.\n"
+                "• 18K (750): 75% pure gold — common for studded/diamond rings.\n"
+                "• Silver 999 vs 925: 999 is fine silver; 925 (Sterling) is 92.5% silver, common in anklets/ornaments.\n"
+                "Always check the 6-digit BIS HUID hallmark on gold jewellery using the BIS Care app."
+            )
+        return (
+            "सोने-चांदी की शुद्धता की पहचान:\n"
+            "• 24K (999): 99.9% शुद्ध सोना (सिक्के/बिस्कुट के लिए, गहने कम बनते हैं)।\n"
+            "• 22K (916): 91.6% शुद्ध सोना — शादी के गहनों के लिए सबसे आम।\n"
+            "• 18K (750): 75% शुद्ध सोना — नग/हीरे वाली अंगूठी में उपयोग होता है।\n"
+            "• चांदी 999 बनाम 925: 999 शुद्ध चांदी है; 925 (स्टर्लिंग) में 92.5% चांदी होती है (पायल आदि में)।\n"
+            "हमेशा गहनों पर 6-अंकों का BIS HUID हॉलमार्क नंबर BIS Care ऐप से जांचें।"
+        )
+
+    if any(w in q_lower for w in ("gst", "tax", "टैक्स", "जीएसटी")):
+        if lang == "en":
+            return (
+                "In India, gold and silver jewellery generally attracts 3% GST calculated on (Metal Value + Making Charges). "
+                "Making charges themselves are not taxed separately at 5% when billed as part of the finished jewellery invoice — total GST on the jewellery bill is typically 3%."
+            )
+        return (
+            "भारत में सोने-चांदी के गहनों पर आमतौर पर कुल (धातु की कीमत + मेकिंग चार्ज) पर 3% GST लगता है। "
+            "बिल में यह हमेशा धातु की कीमत और मेकिंग चार्ज के बाद जोड़ा जाता है।"
+        )
+
+    if any(w in q_lower for w in ("making", "मजदूरी", "मेकिंग", "wastage", "वेस्टेज", "banwai", "बनवाई")):
+        if lang == "en":
+            return (
+                "Making charges (बनवाई / मजदूरी) are the jeweller's craftsmanship fee, charged either per gram (₹/g) or as a percentage (%) of metal value. "
+                "Wastage (छीजन) covers metal loss during crafting. Always confirm whether making is flat per gram or % before buying, and scan your bill here to verify the exact math."
+            )
+        return (
+            "मेकिंग चार्ज (बनवाई/मजदूरी) गहने बनाने की फीस होती है — यह या तो प्रति ग्राम (₹/ग्राम) या सोने के भाव के प्रतिशत (%) में ली जाती है। "
+            "वेस्टेज (छीजन) बनाने में होने वाले नुकसान के नाम पर जोड़ा जाता है। खरीद से पहले रेट पूछ लें और अपना बिल यहाँ स्कैन करके पूरा जोड़ जांचें।"
+        )
+
+    if lang == "en":
+        return (
+            "I can help you with:\n"
+            "1. Today's Gold (24K/22K/18K) & Silver (999/925) benchmark rates\n"
+            "2. Explaining GST (3%), making charges, wastage & BIS HUID hallmark\n"
+            "3. Checking your own bill — scan a bill or load a Sample Bill to verify every rupee!"
+        )
+    return (
+        "मैं आपकी इन बातों में मदद कर सकता हूँ:\n"
+        "1. सोने (24K/22K/18K) और चांदी (999/925) का रेफरेंस बाज़ार भाव\n"
+        "2. GST (3%), मेकिंग चार्ज, वेस्टेज और BIS HUID हॉलमार्क की जानकारी\n"
+        "3. आपके बिल की पूरी जांच — ऊपर 'उदाहरण बिल लोड करें' या 'बिल स्कैन' से शुरू करें!"
+    )
+
+
 def answer_user_question(question: str, language: str = "hi", analysis_context: dict | None = None, bill_dict: dict | None = None) -> tuple[str, str]:
     lang = language if language in SUPPORTED_LANGUAGES else "hi"
     q_lower = (question or "").strip().lower()
 
     if current_app.config.get("GEMINI_API_KEY"):
-        ctx_str = json.dumps(
-            {"bill": bill_dict, "analysis": analysis_context},
-            ensure_ascii=False,
-        ) if analysis_context else "No specific bill is currently selected."
+        if analysis_context:
+            ctx_str = json.dumps({"bill": bill_dict, "analysis": analysis_context}, ensure_ascii=False)
+        else:
+            from app.services.price_service import get_latest_rates
+            ctx_str = json.dumps({"note": "No specific bill selected", "reference_rates": get_latest_rates()}, ensure_ascii=False)
         prompt = (
             f"User language: {SUPPORTED_LANGUAGES[lang]['english_name']}.\n"
             f"Verified backend context: {ctx_str}\n\n"
@@ -269,15 +359,7 @@ def answer_user_question(question: str, language: str = "hi", analysis_context: 
 
     # Deterministic grounded Q&A fallback
     if not analysis_context:
-        if lang == "en":
-            return (
-                "Please scan or select a bill first so I can answer exact questions about its making charges, GST, weight, purity, or rate comparison.",
-                "deterministic-qa-v1",
-            )
-        return (
-            "कृपया पहले कोई बिल चुनें या स्कैन करें, ताकि मैं उसके मेकिंग चार्ज, GST, वज़न, शुद्धता और बाज़ार भाव का सही-सही जवाब दे सकूँ।",
-            "deterministic-qa-v1",
-        )
+        return _answer_general_question(q_lower, lang), "deterministic-qa-v1"
 
     breakdown = analysis_context.get("breakdown") or {}
     totals = breakdown.get("totals") or {}

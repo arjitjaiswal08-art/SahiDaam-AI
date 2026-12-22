@@ -18,7 +18,7 @@ const listening = ref(false)
 const speakingIdx = ref(null)
 let recognition = null
 
-const quickQuestionsHi = [
+const quickQuestionsBillHi = [
   'इस बिल में मेकिंग चार्ज कितना है?',
   'GST कितना लगाया गया है?',
   'क्या बाज़ार भाव से कीमत सही है?',
@@ -26,13 +26,34 @@ const quickQuestionsHi = [
   'क्या बिल का जोड़ सही है?',
 ]
 
-const quickQuestionsEn = [
+const quickQuestionsBillEn = [
   'How much is the making charge?',
   'How much GST was charged?',
   'How does the rate compare to market benchmark?',
   'What is the weight and purity?',
   'Is the bill calculation correct?',
 ]
+
+const quickQuestionsGeneralHi = [
+  'आज सोने 22K और 24K का क्या भाव है?',
+  'चांदी 925 और 999 में क्या फर्क है?',
+  'गहनों पर GST कितना लगता है?',
+  'मेकिंग चार्ज और वेस्टेज क्या होता है?',
+]
+
+const quickQuestionsGeneralEn = [
+  'What are today’s Gold 22K & 24K rates?',
+  'What is the difference between 925 and 999 silver?',
+  'How much GST applies on jewellery?',
+  'How do making charges and wastage work?',
+]
+
+function activeQuickQuestions() {
+  if (props.billId) {
+    return store.language === 'en' ? quickQuestionsBillEn : quickQuestionsBillHi
+  }
+  return store.language === 'en' ? quickQuestionsGeneralEn : quickQuestionsGeneralHi
+}
 
 async function loadHistory() {
   try {
@@ -114,7 +135,7 @@ onMounted(loadHistory)
   <div class="chat-box">
     <div class="quick-chips">
       <button
-        v-for="q in (store.language === 'en' ? quickQuestionsEn : quickQuestionsHi)"
+        v-for="q in activeQuickQuestions()"
         :key="q"
         class="chip"
         type="button"

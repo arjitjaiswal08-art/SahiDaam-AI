@@ -154,3 +154,16 @@ def test_ownership_protection(client):
 
     assert client.get(f"/api/v1/bills/{bill_id}", headers=other_headers).status_code == 404
     assert client.delete(f"/api/v1/bills/{bill_id}", headers=other_headers).status_code == 404
+
+
+def test_general_ai_qa_without_bill(client):
+    headers = _get_auth_headers(client)
+    resp = client.post(
+        "/api/v1/ai/chat",
+        json={"message": "आज सोने 22K और 24K का क्या भाव है?", "language": "hi"},
+        headers=headers,
+    )
+    assert resp.status_code == 200
+    reply = resp.get_json()["assistant_message"]["content"]
+    assert "22K" in reply
+    assert "IBJA" in reply
