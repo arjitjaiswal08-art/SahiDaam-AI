@@ -5,6 +5,7 @@ import BillVoiceChat from '../components/BillVoiceChat.vue'
 import { api } from '../services/api'
 import { store } from '../stores/appStore'
 import { formatINR } from '../utils/format'
+import { t } from '../i18n/messages'
 
 const selectedBillId = ref(null)
 const loadingSample = ref(false)
@@ -37,13 +38,9 @@ onMounted(async () => {
     <div>
       <h1 class="page-title">
         <MessageCircle :size="24" color="#b45309" style="vertical-align: -4px" />
-        {{ store.language === 'en' ? 'Ask SahiDaam AI (Voice & Text)' : 'SahiDaam AI से बोलकर या लिखकर पूछें' }}
+        {{ t(store.language).pages.askTitle }}
       </h1>
-      <p class="page-subtitle">
-        {{ store.language === 'en'
-          ? 'Every answer is grounded strictly in your verified bill calculation and benchmark reference rates.'
-          : 'हर जवाब आपके बिल की सही गणना और रेफरेंस बाजार भाव पर ही आधारित होता है।' }}
-      </p>
+      <p class="page-subtitle">{{ t(store.language).pages.askSub }}</p>
     </div>
 
     <div class="card stack">

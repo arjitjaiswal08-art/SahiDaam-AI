@@ -5,6 +5,7 @@ import PriceChart from '../components/PriceChart.vue'
 import { api } from '../services/api'
 import { store } from '../stores/appStore'
 import { formatINR } from '../utils/format'
+import { t } from '../i18n/messages'
 
 const selectedProduct = ref('gold')
 const selectedPurity = ref('22K')
@@ -63,15 +64,11 @@ onMounted(async () => {
   <div class="stack">
     <div class="between">
       <div>
-        <h1 class="page-title">{{ store.language === 'en' ? 'Market Reference Prices' : 'बाजार रेफरेंस भाव' }}</h1>
-        <p class="page-subtitle">
-          {{ store.language === 'en'
-            ? 'Gold & Silver benchmark rates with purity, unit, source, and IST timestamp.'
-            : 'सोना और चांदी के शुद्धता-वार रेफरेंस भाव, स्रोत और समय सहित।' }}
-        </p>
+        <h1 class="page-title">{{ t(store.language).pages.pricesTitle }}</h1>
+        <p class="page-subtitle">{{ t(store.language).pages.pricesSub }}</p>
       </div>
       <span class="pill pill-snapshot">
-        {{ store.language === 'en' ? 'Benchmark Snapshot · Excl. GST & Making' : 'रेफरेंस स्नैपशॉट · GST व मेकिंग छोड़कर' }}
+        {{ t(store.language).home.snapshotBadge }}
       </span>
     </div>
 

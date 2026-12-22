@@ -47,7 +47,7 @@ function badgeClassFor(id) {
       <div class="hero-content">
         <div class="hero-badge">
           <ShieldCheck :size="15" />
-          {{ store.language === 'en' ? 'Independent Consumer Utility · Gold & Silver MVP' : 'स्वतंत्र ग्राहक सहायता · सोना व चांदी MVP' }}
+          {{ labels.home.independentBadge }}
         </div>
         <h1>{{ labels.home.greeting }}</h1>
         <p>{{ labels.home.heroDesc }}</p>
@@ -104,7 +104,7 @@ function badgeClassFor(id) {
       </div>
 
       <div v-if="gold22" class="soft small">
-        {{ store.language === 'en' ? 'Source:' : 'स्रोत:' }}
+        {{ labels.home.sourceLabel }}
         <strong>{{ gold22.source_name }}</strong> · {{ gold22.observed_at_ist }}
       </div>
     </section>
@@ -149,7 +149,7 @@ function badgeClassFor(id) {
         </button>
         <button class="action-tile" @click="router.push('/profile')">
           <div class="tile-icon gold"><Globe :size="22" /></div>
-          <span>{{ store.language === 'en' ? 'Language & Settings' : 'भाषा व सेटिंग' }}</span>
+          <span>{{ labels.home.langSettings }}</span>
         </button>
       </div>
     </section>
@@ -159,7 +159,7 @@ function badgeClassFor(id) {
       <div class="between">
         <h2 class="section-title" style="margin: 0">{{ labels.home.samplesTitle }}</h2>
         <button class="btn btn-secondary btn-sm" @click="router.push('/scan')">
-          {{ store.language === 'en' ? 'All options' : 'सभी विकल्प' }} <ArrowRight :size="15" />
+          {{ labels.home.allOptions }} <ArrowRight :size="15" />
         </button>
       </div>
       <div class="grid-2">
@@ -171,9 +171,9 @@ function badgeClassFor(id) {
           @click="trySample(s.id)"
         >
           <div class="between" style="width: 100%">
-            <span class="sample-title">{{ store.language === 'en' ? s.title_en : s.title_hi }}</span>
+            <span class="sample-title">{{ labels.samples[s.id]?.title || s.title_en }}</span>
             <span class="pill" :class="badgeClassFor(s.id)">
-              {{ store.language === 'en' ? s.badge_en : s.badge_hi }}
+              {{ labels.samples[s.id]?.badge || s.badge_en }}
             </span>
           </div>
           <div class="between soft small" style="width: 100%; margin-top: 0.45rem">

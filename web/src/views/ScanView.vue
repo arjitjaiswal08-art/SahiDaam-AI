@@ -5,6 +5,7 @@ import { Camera, Upload, FileText, RotateCw, Trash2, Sparkles, ArrowRight } from
 import { api } from '../services/api'
 import { store } from '../stores/appStore'
 import { formatINR } from '../utils/format'
+import { t } from '../i18n/messages'
 
 const router = useRouter()
 const fileInput = ref(null)
@@ -94,12 +95,8 @@ async function openSample(sampleId) {
 <template>
   <div class="stack">
     <div>
-      <h1 class="page-title">{{ store.language === 'en' ? 'Scan or Upload Your Bill' : 'अपना बिल स्कैन या अपलोड करें' }}</h1>
-      <p class="page-subtitle">
-        {{ store.language === 'en'
-          ? 'Take a clear photo of your jewellery bill, upload a PDF, or try an illustrative sample bill below.'
-          : 'सोने-चांदी के बिल की साफ फोटो लें, PDF अपलोड करें, या नीचे दिए गए उदाहरण बिल से जांचें।' }}
-      </p>
+      <h1 class="page-title">{{ t(store.language).pages.scanTitle }}</h1>
+      <p class="page-subtitle">{{ t(store.language).pages.scanSub }}</p>
     </div>
 
     <!-- Upload & Camera Card -->
@@ -205,7 +202,7 @@ async function openSample(sampleId) {
           @click="openSample(s.id)"
         >
           <div class="between" style="width: 100%">
-            <strong>{{ store.language === 'en' ? s.title_en : s.title_hi }}</strong>
+            <strong>{{ t(store.language).samples[s.id]?.title || s.title_en }}</strong>
             <ArrowRight :size="17" color="#b45309" />
           </div>
           <div class="between soft small" style="width: 100%; margin-top: 0.4rem">

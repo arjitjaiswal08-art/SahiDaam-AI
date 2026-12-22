@@ -6,6 +6,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import { api } from '../services/api'
 import { store } from '../stores/appStore'
 import { formatINR } from '../utils/format'
+import { t } from '../i18n/messages'
 
 const router = useRouter()
 const loading = ref(true)
@@ -55,12 +56,8 @@ onMounted(async () => {
   <div class="stack">
     <div class="between">
       <div>
-        <h1 class="page-title">{{ store.language === 'en' ? 'My Saved Bills' : 'मेरे सहेजे गए बिल' }}</h1>
-        <p class="page-subtitle">
-          {{ store.language === 'en'
-            ? 'Revisit past purchase explanations, compare totals, or delete your documents anytime.'
-            : 'पुराने बिलों का हिसाब दोबारा देखें या अपनी फाइलें कभी भी हटाएं।' }}
-        </p>
+        <h1 class="page-title">{{ t(store.language).pages.historyTitle }}</h1>
+        <p class="page-subtitle">{{ t(store.language).pages.historySub }}</p>
       </div>
       <button class="btn btn-primary" @click="router.push('/scan')">
         <Plus :size="18" /> {{ store.language === 'en' ? 'New Scan' : 'नया बिल स्कैन' }}

@@ -23,7 +23,20 @@ export function formatIST(isoStr) {
 }
 
 export function speechLocaleFor(lang) {
-  const map = { hi: 'hi-IN', en: 'en-IN', bho: 'hi-IN', mr: 'mr-IN', ta: 'ta-IN' }
+  const map = {
+    hi: 'hi-IN',
+    en: 'en-IN',
+    bho: 'hi-IN',
+    mr: 'mr-IN',
+    ta: 'ta-IN',
+    te: 'te-IN',
+    bn: 'bn-IN',
+    gu: 'gu-IN',
+    kn: 'kn-IN',
+    ml: 'ml-IN',
+    pa: 'pa-IN',
+    or: 'or-IN',
+  }
   return map[lang] || 'hi-IN'
 }
 

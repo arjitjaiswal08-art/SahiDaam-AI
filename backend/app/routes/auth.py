@@ -197,7 +197,9 @@ def update_me():
     user = g.current_user
     if "full_name" in data and data["full_name"] is not None:
         user.full_name = str(data["full_name"]).strip()[:120] or user.full_name
-    if "preferred_language" in data and data["preferred_language"] in ("hi", "en", "bho", "mr", "ta"):
+    if "preferred_language" in data and data["preferred_language"] in (
+        "hi", "en", "bho", "mr", "ta", "te", "bn", "gu", "kn", "ml", "pa", "or"
+    ):
         user.preferred_language = data["preferred_language"]
     if "state" in data and data["state"] is not None:
         user.state = str(data["state"]).strip()[:80]

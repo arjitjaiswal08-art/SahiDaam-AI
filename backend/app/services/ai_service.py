@@ -14,6 +14,13 @@ SUPPORTED_LANGUAGES = {
     "bho": {"name": "भोजपुरी", "english_name": "Bhojpuri", "speech_locale": "hi-IN"},
     "mr": {"name": "मराठी", "english_name": "Marathi", "speech_locale": "mr-IN"},
     "ta": {"name": "தமிழ்", "english_name": "Tamil", "speech_locale": "ta-IN"},
+    "te": {"name": "తెలుగు", "english_name": "Telugu", "speech_locale": "te-IN"},
+    "bn": {"name": "বাংলা", "english_name": "Bengali", "speech_locale": "bn-IN"},
+    "gu": {"name": "ગુજરાતી", "english_name": "Gujarati", "speech_locale": "gu-IN"},
+    "kn": {"name": "ಕನ್ನಡ", "english_name": "Kannada", "speech_locale": "kn-IN"},
+    "ml": {"name": "മലയാളം", "english_name": "Malayalam", "speech_locale": "ml-IN"},
+    "pa": {"name": "ਪੰਜਾਬੀ", "english_name": "Punjabi", "speech_locale": "pa-IN"},
+    "or": {"name": "ଓଡ଼ିଆ", "english_name": "Odia", "speech_locale": "or-IN"},
 }
 
 
@@ -37,7 +44,35 @@ def _generate_deterministic_explanation(bill_dict: dict, calc: dict, comparisons
         return _explain_mr(bill_dict, arith, totals, items, comparisons, calc)
     if lang == "ta":
         return _explain_ta(bill_dict, arith, totals, items, comparisons, calc)
+    if lang in ("te", "bn", "gu", "kn", "ml", "pa", "or"):
+        return _explain_regional_summary(bill_dict, arith, totals, items, comparisons, calc, lang)
     return _explain_hi(bill_dict, arith, totals, items, comparisons, calc)
+
+
+REGIONAL_HEADERS = {
+    "te": ("మీ బిల్లు వివరాలు", "లోహం విలువ", "మేకింగ్ ఛార్జీ", "పన్ను / GST", "మొత్తం బిల్లు", "గమనిక: ఇది బిల్లు లెక్క మరియు మార్కెట్ ధర పోలిక మాత్రమే; స్వచ్ఛతకు BIS హాల్‌మార్క్ చూడండి."),
+    "bn": ("আপনার বিলের সহজ হিসাব", "ধাতুর দাম", "মেকিং চার্জ", "ট্যাক্স / GST", "মোট বিল", "দ্রষ্টব্য: এটি শুধুমাত্র বিলের হিসাব ও বাজার দরের তুলনা; আসল বিশুদ্ধতার জন্য BIS হলমার্ক দেখুন।"),
+    "gu": ("તમારા બિલની સરળ સમજૂતી", "ધાતુની કિંમત", "મેકિંગ ચાર્જ", "ટેક્સ / GST", "કુલ બિલ", "નોંધ: આ માત્ર બિલની ગણતરી અને બજાર ભાવની સરખામणी છે; શુદ્ધતા માટે BIS હોલમાર્ક તપાસો."),
+    "kn": ("ನಿಮ್ಮ ಬಿಲ್ ಸರಳ ವಿವರಣೆ", "ಲೋಹದ ಮೌಲ್ಯ", "ಮೇಕಿಂಗ್ ಚಾರ್ಜ್", "ತೆರಿಗೆ / GST", "ಒಟ್ಟು ಬಿಲ್", "ಗಮನಿಸಿ: ಇದು ಬಿಲ್ ಲೆಕ್ಕಾಚಾರ ಮತ್ತು ಮಾರುಕಟ್ಟೆ ದರ ಹೋಲಿಕೆ ಮಾತ್ರ; ಶುದ್ಧತೆಗಾಗಿ BIS ಹಾಲ್‌ಮಾರ್ಕ್ ಪರಿಶೀಲಿಸಿ."),
+    "ml": ("നിങ്ങളുടെ ബിൽ ലളിതമായ വിവരണം", "ലോഹത്തിന്റെ വില", "മേക്കിംഗ് ചാർജ്", "നികുതി / GST", "ആകെ തുക", "കുറിപ്പ്: ഇത് ബിൽ കണക്കും വിപണി വിലയും തമ്മിലുള്ള താരതമ്യം മാത്രമാണ്; പരിശുദ്ധിക്ക് BIS ഹാൾമാർക്ക് പരിശോധിക്കുക."),
+    "pa": ("ਤੁਹਾਡੇ ਬਿੱਲ ਦਾ ਆਸਾਨ ਹਿਸਾਬ", "ਧਾਤ ਦੀ ਕੀਮਤ", "ਮੇਕਿੰਗ ਚਾਰਜ", "ਟੈਕਸ / GST", "ਕੁੱਲ ਬਿੱਲ", "ਨੋਟ: ਇਹ ਸਿਰਫ਼ ਬਿੱਲ ਦੇ ਹਿਸਾਬ ਅਤੇ ਬਾਜ਼ਾਰ ਭਾਅ ਦੀ ਤੁਲਨਾ ਹੈ; ਸ਼ੁੱਧਤਾ ਲਈ BIS ਹਾਲਮਾਰਕ ਜ਼ਰੂਰ ਦੇਖੋ।"),
+    "or": ("ଆପଣଙ୍କ ବିଲ୍‌ର ସରଳ ହିସାବ", "ଧାତୁ ମୂଲ୍ୟ", "ମେକିଂ ଚାର୍ଜ", "ଟ୍ୟାକ୍ସ / GST", "ମୋଟ ବିଲ୍", "ସୂଚନା: ଏହା କେବଳ ବିଲ୍ ଗଣନା ଏବଂ ବଜାର ଦର ତୁଳନା; ଶୁଦ୍ଧତା ପାଇଁ BIS ହଲମାର୍କ ଯାଞ୍ଚ କରନ୍ତୁ।"),
+}
+
+
+def _explain_regional_summary(bill, arith, totals, items, comparisons, calc, lang: str) -> str:
+    title, lbl_metal, lbl_making, lbl_tax, lbl_total, note = REGIONAL_HEADERS[lang]
+    if arith == "insufficient_data":
+        return f"{title}:\n" + _explain_en(bill, arith, totals, items, comparisons, calc)
+    lines = [
+        f"{title}:",
+        f"• {lbl_metal}: {format_inr(totals.get('metal_value'))}",
+        f"• {lbl_making}: {format_inr(totals.get('making_charge', 0))}",
+        f"• {lbl_tax}: {format_inr(totals.get('tax_amount', 0))}",
+        f"• {lbl_total}: {format_inr(totals.get('billed_amount'))}",
+        note,
+    ]
+    return "\n".join(lines)
 
 
 def _explain_hi(bill, arith, totals, items, comparisons, calc) -> str:

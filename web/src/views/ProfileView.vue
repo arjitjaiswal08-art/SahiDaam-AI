@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { User, Shield, Phone, Database, CheckCircle2, Save, RefreshCw, LogOut } from 'lucide-vue-next'
 import { api } from '../services/api'
 import { store } from '../stores/appStore'
-import { SUPPORTED_LANGUAGES } from '../i18n/messages'
+import { SUPPORTED_LANGUAGES, t } from '../i18n/messages'
 
 const phone = ref('')
 const otp = ref('')
@@ -144,7 +144,7 @@ watch(
 
 <template>
   <div class="stack">
-    <h1 class="page-title">{{ store.language === 'en' ? 'Profile, Language & Privacy' : 'प्रोफाइल, भाषा और गोपनीयता' }}</h1>
+    <h1 class="page-title">{{ t(store.language).pages.profileTitle }}</h1>
 
     <div class="grid-2">
       <!-- User Info & Edit -->
