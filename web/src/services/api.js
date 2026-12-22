@@ -4,11 +4,19 @@ function getToken() {
   return localStorage.getItem('sahidaam_access_token')
 }
 
+function getGeminiKey() {
+  return localStorage.getItem('sahidaam_gemini_key') || ''
+}
+
 async function request(path, options = {}, _retried = false) {
   const headers = { ...(options.headers || {}) }
   const token = getToken()
   if (token) {
     headers.Authorization = `Bearer ${token}`
+  }
+  const geminiKey = getGeminiKey()
+  if (geminiKey) {
+    headers['X-Gemini-Key'] = geminiKey
   }
   if (!(options.body instanceof FormData) && options.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json'

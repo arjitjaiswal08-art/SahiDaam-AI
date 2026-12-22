@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 import requests
-from flask import current_app
+from flask import current_app, has_request_context, request
 from pypdf import PdfReader
 
 PROMPTS_DIR = Path(__file__).resolve().parents[3] / "ai" / "prompts"
@@ -177,8 +177,15 @@ def get_sample_bill(sample_id: str) -> dict | None:
     return SAMPLE_BILLS.get(sample_id)
 
 
+def _get_gemini_key() -> str:
+    key = (current_app.config.get("GEMINI_API_KEY") or "").strip()
+    if not key and has_request_context():
+        key = (request.headers.get("X-Gemini-Key") or "").strip()
+    return key
+
+
 def _extract_with_gemini(file_path: Path) -> dict | None:
-    api_key = current_app.config.get("GEMINI_API_KEY")
+    api_key = _get_gemini_key()
     if not api_key:
         return None
     model = current_app.config.get("GEMINI_MODEL", "gemini-3.5-flash-lite")

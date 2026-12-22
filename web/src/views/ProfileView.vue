@@ -19,6 +19,18 @@ const adminData = ref(null)
 const editName = ref('')
 const editState = ref('')
 const editDistrict = ref('')
+const geminiKeyInput = ref(localStorage.getItem('sahidaam_gemini_key') || '')
+
+function saveGeminiKey() {
+  const val = geminiKeyInput.value.trim()
+  if (val) {
+    localStorage.setItem('sahidaam_gemini_key', val)
+    store.showToast(store.language === 'en' ? 'Gemini Vision key saved for this browser!' : 'Gemini Vision कुंजी सहेजी गई!')
+  } else {
+    localStorage.removeItem('sahidaam_gemini_key')
+    store.showToast(store.language === 'en' ? 'Gemini key cleared.' : 'कुंजी हटाई गई।')
+  }
+}
 
 async function saveProfile() {
   if (!editName.value.trim()) return
@@ -308,6 +320,21 @@ watch(
           <div class="soft small">Price Records</div>
           <strong style="font-size: 1.35rem">{{ adminData.stats.total_price_records }}</strong>
         </div>
+      </div>
+
+      <div class="between" style="flex-wrap: wrap; gap: 0.75rem">
+        <div class="field" style="flex: 1; min-width: 240px">
+          <label>AI Vision Key (Gemini API Key — Browser Session)</label>
+          <input
+            v-model="geminiKeyInput"
+            type="password"
+            class="input"
+            placeholder="Paste Gemini API key to enable live Vision OCR & LLM"
+          />
+        </div>
+        <button class="btn btn-primary btn-sm" style="margin-top: 1.35rem" @click="saveGeminiKey">
+          <Save :size="14" /> {{ store.language === 'en' ? 'Save AI Key' : 'कुंजी सहेजें' }}
+        </button>
       </div>
 
       <div class="table-wrap">

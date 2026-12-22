@@ -177,13 +177,13 @@ async function openSample(sampleId) {
       </div>
     </div>
 
-    <!-- Honest OCR Mode Info -->
+    <!-- Consumer Extraction Info -->
     <div class="banner banner-info">
       <div>
-        <strong>{{ store.language === 'en' ? 'Transparent Extraction:' : 'ईमानदार जांच सूचना:' }}</strong>
+        <strong>{{ store.language === 'en' ? 'Guided Verification:' : 'सही जांच प्रक्रिया:' }}</strong>
         {{ store.language === 'en'
-          ? 'If GEMINI_API_KEY is configured in the backend, SahiDaam AI extracts fields automatically. Without an API key, your photo stays saved beside an editable review form so you can verify every number accurately.'
-          : 'बैकएंड में GEMINI_API_KEY होने पर बिल अपने आप पढ़ा जाएगा। बिना API कुंजी के भी आपकी फोटो सुरक्षित रहेगी और आप आसानी से बिल के नंबर भरकर 100% सटीक हिसाब जांच सकते हैं।' }}
+          ? 'Your uploaded bill photo stays visible beside the review form so you can confirm weight, purity, making charges, and GST before SahiDaam AI runs deterministic calculations.'
+          : 'आपकी अपलोड की गई बिल फोटो जांच फॉर्म के साथ दिखती रहती है, ताकि आप वज़न, शुद्धता, मेकिंग चार्ज और GST मिलाकर 100% सटीक हिसाब जांच सकें।' }}
       </div>
     </div>
 

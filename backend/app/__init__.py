@@ -1,4 +1,4 @@
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 from dotenv import load_dotenv
 
@@ -29,14 +29,15 @@ def create_app(config_class=Config) -> Flask:
 
     @app.get("/api/v1/health")
     def health():
+        has_gemini = bool(app.config.get("GEMINI_API_KEY") or request.headers.get("X-Gemini-Key", "").strip())
         return jsonify({
             "success": True,
             "service": "SahiDaam AI API",
             "version": "1.0.0-mvp",
             "database": "connected",
             "providers": {
-                "ocr_mode": "gemini_vision" if app.config.get("GEMINI_API_KEY") else "local_editable_review",
-                "ai_mode": "gemini_llm" if app.config.get("GEMINI_API_KEY") else "deterministic_grounded_templates",
+                "ocr_mode": "gemini_vision" if has_gemini else "local_editable_review",
+                "ai_mode": "gemini_llm" if has_gemini else "deterministic_grounded_templates",
                 "price_mode": "live_api" if app.config.get("LIVE_PRICE_API_URL") else "ibja_benchmark_snapshot",
             },
         }), 200

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import requests
-from flask import current_app
+from flask import current_app, has_request_context, request
 
 from app.utils.formatting import format_inr
 
@@ -240,8 +240,15 @@ def _explain_ta(bill, arith, totals, items, comparisons, calc) -> str:
     return "\n".join(lines)
 
 
+def _get_gemini_key() -> str:
+    key = (current_app.config.get("GEMINI_API_KEY") or "").strip()
+    if not key and has_request_context():
+        key = (request.headers.get("X-Gemini-Key") or "").strip()
+    return key
+
+
 def _call_gemini(user_prompt: str) -> str | None:
-    api_key = current_app.config.get("GEMINI_API_KEY")
+    api_key = _get_gemini_key()
     if not api_key:
         return None
     model = current_app.config.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -264,7 +271,7 @@ def generate_bill_explanation(bill_dict: dict, calc: dict, comparisons: list[dic
     lang = language if language in SUPPORTED_LANGUAGES else "hi"
     lang_name = SUPPORTED_LANGUAGES[lang]["english_name"]
 
-    if current_app.config.get("GEMINI_API_KEY"):
+    if _get_gemini_key():
         context = {
             "bill": {"shop_name": bill_dict.get("shop_name"), "bill_date": bill_dict.get("bill_date")},
             "deterministic_calculation": calc,
@@ -376,7 +383,7 @@ def answer_user_question(question: str, language: str = "hi", analysis_context: 
     lang = language if language in SUPPORTED_LANGUAGES else "hi"
     q_lower = (question or "").strip().lower()
 
-    if current_app.config.get("GEMINI_API_KEY"):
+    if _get_gemini_key():
         if analysis_context:
             ctx_str = json.dumps({"bill": bill_dict, "analysis": analysis_context}, ensure_ascii=False)
         else:
