@@ -116,7 +116,7 @@ def seed_database():
     demo_user = User.query.filter_by(phone_number="+919999900000").first()
     if not demo_user:
         demo_user = User(
-            full_name="रमेश कुमार (Demo)",
+            full_name="Atodhya Jaiswal",
             phone_number="+919999900000",
             preferred_language="hi",
             state="Uttar Pradesh",
