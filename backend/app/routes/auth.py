@@ -34,19 +34,33 @@ def send_otp():
         return error_response("INVALID_PHONE", "Please enter a valid 10-digit Indian mobile number.", 400)
 
     otp = f"{secrets.randbelow(900000) + 100000}"
+    code_hash = generate_password_hash(otp)
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
     record = OtpCode(
         phone_number=phone,
-        code_hash=generate_password_hash(otp),
+        code_hash=code_hash,
         expires_at=expires_at,
     )
     db.session.add(record)
     db.session.commit()
 
+    # Signed stateless OTP token so verification also works across serverless instances
+    otp_token = jwt.encode(
+        {
+            "phone": phone,
+            "code_hash": code_hash,
+            "type": "otp_challenge",
+            "exp": expires_at,
+        },
+        current_app.config["JWT_SECRET_KEY"],
+        algorithm="HS256",
+    )
+
     payload = {
         "success": True,
         "message": "OTP sent successfully.",
         "phone_number": phone,
+        "otp_token": otp_token,
         "expires_in_seconds": 600,
     }
     if current_app.config.get("DEV_OTP_ECHO"):
@@ -60,33 +74,50 @@ def verify_otp():
     data = request.get_json(silent=True) or {}
     phone = _normalize_phone(data.get("phone_number"))
     otp = str(data.get("otp") or "").strip()
+    otp_token = data.get("otp_token")
     if not phone or not otp:
         return error_response("INVALID_INPUT", "Mobile number and OTP are required.", 400)
 
+    verified = False
     record = (
         OtpCode.query.filter_by(phone_number=phone, used=False)
         .order_by(OtpCode.created_at.desc())
         .first()
     )
     now = datetime.now(timezone.utc)
-    if not record:
+    if record:
+        exp = record.expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if exp < now:
+            return error_response("OTP_EXPIRED", "OTP has expired. Please request a new OTP.", 400)
+        if record.attempts >= 5:
+            return error_response("OTP_LOCKED", "Too many wrong attempts. Please request a new OTP.", 429)
+        record.attempts += 1
+        if not check_password_hash(record.code_hash, otp):
+            db.session.commit()
+            return error_response("INVALID_OTP", "Incorrect OTP. Please try again.", 400)
+        record.used = True
+        verified = True
+    elif otp_token:
+        try:
+            challenge = jwt.decode(
+                otp_token,
+                current_app.config["JWT_SECRET_KEY"],
+                algorithms=["HS256"],
+            )
+            if challenge.get("type") != "otp_challenge" or challenge.get("phone") != phone:
+                return error_response("INVALID_OTP", "Invalid OTP challenge.", 400)
+            if not check_password_hash(challenge.get("code_hash", ""), otp):
+                return error_response("INVALID_OTP", "Incorrect OTP. Please try again.", 400)
+            verified = True
+        except jwt.ExpiredSignatureError:
+            return error_response("OTP_EXPIRED", "OTP has expired. Please request a new OTP.", 400)
+        except jwt.InvalidTokenError:
+            return error_response("INVALID_OTP", "Invalid OTP challenge.", 400)
+
+    if not verified:
         return error_response("OTP_NOT_FOUND", "No active OTP found. Please request a new OTP.", 400)
-
-    exp = record.expires_at
-    if exp.tzinfo is None:
-        exp = exp.replace(tzinfo=timezone.utc)
-    if exp < now:
-        return error_response("OTP_EXPIRED", "OTP has expired. Please request a new OTP.", 400)
-
-    if record.attempts >= 5:
-        return error_response("OTP_LOCKED", "Too many wrong attempts. Please request a new OTP.", 429)
-
-    record.attempts += 1
-    if not check_password_hash(record.code_hash, otp):
-        db.session.commit()
-        return error_response("INVALID_OTP", "Incorrect OTP. Please try again.", 400)
-
-    record.used = True
     user = User.query.filter_by(phone_number=phone).first()
     if not user:
         user = User(
