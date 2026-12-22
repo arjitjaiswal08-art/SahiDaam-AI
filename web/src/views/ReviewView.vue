@@ -1,9 +1,10 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, CheckCircle2, FileText, Info, Plus, Trash2 } from 'lucide-vue-next'
+import { ArrowLeft, CheckCircle2, FileText, Info, Plus, Trash2, Calculator } from 'lucide-vue-next'
 import { api } from '../services/api'
 import { store } from '../stores/appStore'
+import { formatINR } from '../utils/format'
 
 const props = defineProps({ id: { type: String, required: true } })
 const router = useRouter()
@@ -21,6 +22,14 @@ const form = ref({
   discount_total: 0,
   grand_total: '',
   items: [],
+})
+
+const modeBadge = computed(() => {
+  const m = bill.value?.extraction_mode
+  if (m === 'gemini_vision') return store.language === 'en' ? 'AI Vision Extracted' : 'AI द्वारा पढ़ा गया'
+  if (m === 'demo_sample') return store.language === 'en' ? 'Illustrative Sample' : 'उदाहरण बिल'
+  if (m === 'pdf_text_hint') return store.language === 'en' ? 'PDF Text Extracted' : 'PDF से पढ़ा गया'
+  return store.language === 'en' ? 'Guided Review' : 'स्वयं जांच फॉर्म'
 })
 
 function mapBillToForm(b) {
@@ -51,6 +60,65 @@ function mapBillToForm(b) {
     })),
   }
 }
+
+function onMetalChange(item) {
+  if (item.metal === 'silver') {
+    if (['24K', '995', '22K', '18K', '14K', ''].includes(item.purity)) item.purity = '925'
+    item.billed_rate_unit = 'g'
+  } else if (item.metal === 'gold') {
+    if (['999', '925', ''].includes(item.purity)) item.purity = '22K'
+    item.billed_rate_unit = '10g'
+  }
+}
+
+function refHintFor(item) {
+  const match = store.rates.find((r) => r.product === item.metal && r.purity === item.purity)
+  if (!match) return null
+  return match
+}
+
+function itemMetalValue(item) {
+  const wt = Number(item.net_weight || item.gross_weight || 0)
+  const rate = Number(item.billed_rate || 0)
+  if (!wt || !rate) return 0
+  const factor = item.billed_rate_unit === '10g' ? 10 : item.billed_rate_unit === 'kg' ? 1000 : 1
+  return (wt * rate) / factor
+}
+
+function applyThreePctGst(item) {
+  const metalVal = itemMetalValue(item)
+  const sub =
+    metalVal +
+    Number(item.making_charge || 0) +
+    Number(item.wastage_charge || 0) +
+    Number(item.stone_charge || 0) +
+    Number(item.other_charge || 0) -
+    Number(item.discount || 0)
+  if (sub > 0) {
+    item.tax_amount = Number((sub * 0.03).toFixed(2))
+  }
+}
+
+const liveSummary = computed(() => {
+  let metal = 0
+  let charges = 0
+  let discount = 0
+  let tax = 0
+  for (const it of form.value.items) {
+    metal += itemMetalValue(it)
+    charges +=
+      Number(it.making_charge || 0) +
+      Number(it.wastage_charge || 0) +
+      Number(it.stone_charge || 0) +
+      Number(it.other_charge || 0)
+    discount += Number(it.discount || 0)
+    tax += Number(it.tax_amount || 0)
+  }
+  const expected = Math.round((metal + charges - discount + tax) * 100) / 100
+  const printed = form.value.grand_total !== '' && form.value.grand_total !== null ? Number(form.value.grand_total) : null
+  const diff = printed !== null ? Math.round((printed - expected) * 100) / 100 : null
+  return { metal, charges, discount, tax, expected, printed, diff }
+})
 
 function addItem() {
   form.value.items.push({
@@ -125,11 +193,11 @@ onUnmounted(() => {
         <h1 class="page-title">{{ store.language === 'en' ? 'Review Extracted Bill Fields' : 'बिल के विवरण की जांच व सुधार करें' }}</h1>
         <p class="page-subtitle">
           {{ store.language === 'en'
-            ? 'Correct any field before running our deterministic calculation & market benchmark check.'
+            ? 'Confirm or enter the values from your invoice before running our deterministic calculation & IBJA benchmark check.'
             : 'हिसाब और बाजार भाव की जांच से पहले हर संख्या मिला लें।' }}
         </p>
       </div>
-      <span class="pill pill-snapshot">Mode: {{ bill.extraction_mode }}</span>
+      <span class="pill pill-snapshot">{{ modeBadge }}</span>
     </div>
 
     <div v-if="bill.extraction_notes" class="banner banner-info">
@@ -178,19 +246,24 @@ onUnmounted(() => {
                 OCR {{ Math.round(item.extraction_confidence * 100) }}%
               </span>
             </h2>
-            <button v-if="form.items.length > 1" type="button" class="btn btn-danger btn-sm" @click="removeItem(idx)">
-              <Trash2 :size="14" />
-            </button>
+            <div class="row">
+              <span v-if="refHintFor(item)" class="pill pill-snapshot">
+                IBJA Ref: {{ formatINR(refHintFor(item).reference_price) }}/{{ refHintFor(item).unit }}
+              </span>
+              <button v-if="form.items.length > 1" type="button" class="btn btn-danger btn-sm" @click="removeItem(idx)">
+                <Trash2 :size="14" />
+              </button>
+            </div>
           </div>
 
           <div class="grid-3">
-            <div class="field" style="grid-column: span 2">
+            <div class="field span-2-md">
               <label>{{ store.language === 'en' ? 'Item Description' : 'सामान का नाम' }}</label>
               <input v-model="item.description" class="input" placeholder="e.g. 22K Gold Ring / चांदी की पायल" />
             </div>
             <div class="field">
               <label>{{ store.language === 'en' ? 'Metal' : 'धातु' }}</label>
-              <select v-model="item.metal" class="select">
+              <select v-model="item.metal" class="select" @change="onMetalChange(item)">
                 <option value="gold">Gold (सोना)</option>
                 <option value="silver">Silver (चांदी)</option>
                 <option value="other">Other (अन्य)</option>
@@ -246,8 +319,37 @@ onUnmounted(() => {
               <input v-model="item.discount" class="input" type="number" step="0.01" />
             </div>
             <div class="field">
-              <label>{{ store.language === 'en' ? 'GST / Tax (₹)' : 'GST / टैक्स (₹)' }}</label>
+              <div class="between">
+                <label>{{ store.language === 'en' ? 'GST / Tax (₹)' : 'GST / टैक्स (₹)' }}</label>
+                <button
+                  type="button"
+                  class="gst-helper"
+                  @click="applyThreePctGst(item)"
+                >
+                  3% GST
+                </button>
+              </div>
               <input v-model="item.tax_amount" class="input" type="number" step="0.01" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Calculation Preview -->
+        <div v-if="liveSummary.metal > 0" class="card card-warm between">
+          <div class="small muted">
+            <Calculator :size="15" style="vertical-align: -2px" />
+            {{ store.language === 'en' ? 'Live Estimate:' : 'ताज़ा जोड़:' }}
+            Metal <strong>{{ formatINR(liveSummary.metal) }}</strong> +
+            Charges <strong>{{ formatINR(liveSummary.charges) }}</strong>
+            <span v-if="liveSummary.discount > 0"> − Discount <strong>{{ formatINR(liveSummary.discount) }}</strong></span>
+            + GST <strong>{{ formatINR(liveSummary.tax) }}</strong>
+          </div>
+          <div style="text-align: right">
+            <div style="font-size: 1.25rem; font-weight: 800; color: var(--gold-deep)">
+              {{ formatINR(liveSummary.expected) }}
+            </div>
+            <div v-if="liveSummary.diff !== null && Math.abs(liveSummary.diff) > 1" class="small" style="color: var(--crimson); font-weight: 700">
+              {{ store.language === 'en' ? 'Diff vs Printed:' : 'अंतर:' }} {{ formatINR(liveSummary.diff) }}
             </div>
           </div>
         </div>
@@ -284,11 +386,26 @@ onUnmounted(() => {
     top: 84px;
   }
 }
+@media (min-width: 720px) {
+  .span-2-md {
+    grid-column: span 2;
+  }
+}
 .review-img {
   width: 100%;
   border-radius: 10px;
   border: 1px solid var(--border);
   object-fit: contain;
   max-height: 520px;
+}
+.gst-helper {
+  border: 1px solid var(--border-strong);
+  background: var(--gold-bg);
+  color: var(--gold-deep);
+  border-radius: 6px;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 </style>

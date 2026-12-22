@@ -348,8 +348,7 @@ def extract_bill_document(file_path: Path | None) -> dict:
         ],
         "extraction_mode": "manual_review_required",
         "extraction_notes": (
-            "Live Vision OCR is not yet connected (no GEMINI_API_KEY configured). "
-            "Your bill image is saved securely — please enter or confirm the values from the photo below so "
-            "our deterministic calculation & benchmark engine can verify it accurately."
+            "Guided review mode: please enter or confirm the bill details below (metal, purity, net weight, rate, charges, and total) "
+            "so our deterministic calculation and IBJA benchmark engine can verify every rupee accurately."
         ),
     }
