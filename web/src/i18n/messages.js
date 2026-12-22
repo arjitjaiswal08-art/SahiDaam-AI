@@ -16,7 +16,7 @@ export const SUPPORTED_LANGUAGES = [
 export const UI = {
   hi: {
     tagline: 'सही दाम, सही हिसाब, सही जानकारी।',
-    nav: { home: 'होम', scan: 'बिल स्कैन', prices: 'बाजार भाव', ai: 'AI से पूछें', history: 'मेरे बिल', profile: 'प्रोफाइल' },
+    nav: { home: 'होम', scan: 'बिल स्कैन', prices: 'बाजार भाव', generate: 'बिल बनाएं', ai: 'AI से पूछें', history: 'मेरे बिल', profile: 'प्रोफाइल' },
     home: {
       independentBadge: 'स्वतंत्र ग्राहक सहायता · सोना व चांदी MVP',
       greeting: 'नमस्ते! आपका सही दाम साथी',
@@ -67,7 +67,7 @@ export const UI = {
   },
   en: {
     tagline: 'Fair Price, Clear Math, Trusted Info.',
-    nav: { home: 'Home', scan: 'Scan Bill', prices: 'Market Rates', ai: 'Ask AI', history: 'My Bills', profile: 'Profile' },
+    nav: { home: 'Home', scan: 'Scan Bill', prices: 'Market Rates', generate: 'Create Bill', ai: 'Ask AI', history: 'My Bills', profile: 'Profile' },
     home: {
       independentBadge: 'Independent Consumer Utility · Gold & Silver MVP',
       greeting: 'Namaste! Your trusted price companion',

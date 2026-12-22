@@ -107,4 +107,22 @@ export const api = {
   // Admin
   adminOverview: () => request('/admin/overview'),
   toggleSource: (id, is_active) => request(`/admin/sources/${id}`, { method: 'PATCH', body: JSON.stringify({ is_active }) }),
+
+  // Generate Bill / Invoices
+  getMerchant: () => request('/invoices/merchant'),
+  createInvoice: (payload) => request('/invoices', { method: 'POST', body: JSON.stringify(payload) }),
+  listInvoices: () => request('/invoices'),
+  getInvoice: (id) => request(`/invoices/${id}`),
+  shareInvoice: (id, payload) => request(`/invoices/${id}/share`, { method: 'POST', body: JSON.stringify(payload) }),
+  updateInvoicePayment: (id, payload) => request(`/invoices/${id}/payment`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteInvoice: (id) => request(`/invoices/${id}`, { method: 'DELETE' }),
+  publicVerifyInvoice: (token) => request(`/invoices/public/${token}`),
+  fetchInvoicePdfBlob: async (id) => {
+    const token = getToken()
+    const res = await fetch(`${API_BASE}/invoices/${id}/pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) throw new Error('Unable to download PDF')
+    return res.blob()
+  },
 }

@@ -19,10 +19,12 @@ def create_app(config_class=Config) -> Flask:
     from app.routes.ai import ai_bp
     from app.routes.auth import auth_bp
     from app.routes.bills import bills_bp
+    from app.routes.invoices import invoices_bp
     from app.routes.prices import prices_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(bills_bp)
+    app.register_blueprint(invoices_bp)
     app.register_blueprint(prices_bp)
     app.register_blueprint(ai_bp)
     app.register_blueprint(admin_bp)

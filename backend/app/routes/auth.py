@@ -205,5 +205,7 @@ def update_me():
         user.state = str(data["state"]).strip()[:80]
     if "district" in data:
         user.district = str(data["district"]).strip()[:80] if data["district"] else None
+    if "role" in data and data["role"] in ("user", "consumer", "merchant") and user.role != "admin":
+        user.role = data["role"]
     db.session.commit()
     return jsonify({"success": True, "user": user.to_dict()}), 200

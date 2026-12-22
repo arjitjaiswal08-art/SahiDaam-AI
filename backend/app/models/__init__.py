@@ -418,3 +418,231 @@ class AuditLog(db.Model):
     resource_id = db.Column(db.String(60), nullable=True)
     metadata_json = db.Column(db.JSON, nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+# --- Generate Bill / Two-Sided Merchant & Consumer Invoice Models ---
+
+class Merchant(db.Model):
+    __tablename__ = "merchants"
+
+    id = db.Column(db.String(36), primary_key=True, default=_uuid)
+    user_id = db.Column(db.String(36), db.ForeignKey("users.id"), nullable=False, index=True)
+    shop_name = db.Column(db.String(200), nullable=False)
+    phone = db.Column(db.String(24), nullable=True)
+    address = db.Column(db.Text, nullable=True)
+    gstin = db.Column(db.String(20), nullable=True)
+    state_code = db.Column(db.String(10), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "user_id": self.user_id,
+            "shop_name": self.shop_name,
+            "phone": self.phone,
+            "address": self.address,
+            "gstin": self.gstin,
+            "state_code": self.state_code,
+        }
+
+
+class Customer(db.Model):
+    __tablename__ = "customers"
+
+    id = db.Column(db.String(36), primary_key=True, default=_uuid)
+    merchant_id = db.Column(db.String(36), db.ForeignKey("merchants.id"), nullable=True, index=True)
+    user_id = db.Column(db.String(36), db.ForeignKey("users.id"), nullable=False, index=True)
+    full_name = db.Column(db.String(160), nullable=False)
+    phone = db.Column(db.String(24), nullable=True, index=True)
+    address = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "full_name": self.full_name,
+            "phone": self.phone,
+            "address": self.address,
+        }
+
+
+class Invoice(db.Model):
+    __tablename__ = "invoices"
+
+    id = db.Column(db.String(36), primary_key=True, default=_uuid)
+    user_id = db.Column(db.String(36), db.ForeignKey("users.id"), nullable=False, index=True)
+    merchant_id = db.Column(db.String(36), db.ForeignKey("merchants.id"), nullable=True, index=True)
+    customer_id = db.Column(db.String(36), db.ForeignKey("customers.id"), nullable=True, index=True)
+    invoice_number = db.Column(db.String(40), unique=True, nullable=False, index=True)
+    invoice_date = db.Column(db.String(20), nullable=False)
+    mode = db.Column(db.String(20), nullable=False, default="merchant")  # merchant | consumer
+    document_label = db.Column(db.String(40), nullable=False, default="retail_receipt")  # retail_receipt | gst_tax_invoice
+    shop_name = db.Column(db.String(200), nullable=False)
+    shop_phone = db.Column(db.String(24), nullable=True)
+    shop_address = db.Column(db.Text, nullable=True)
+    seller_gstin = db.Column(db.String(20), nullable=True)
+    customer_name = db.Column(db.String(160), nullable=False)
+    customer_phone = db.Column(db.String(24), nullable=True)
+    metal_value_total = db.Column(db.Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    making_total = db.Column(db.Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    other_total = db.Column(db.Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    discount_total = db.Column(db.Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    taxable_amount = db.Column(db.Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    gst_rate_pct = db.Column(db.Numeric(5, 2), nullable=False, default=Decimal("0.00"))
+    tax_total = db.Column(db.Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    grand_total = db.Column(db.Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    currency = db.Column(db.String(8), nullable=False, default="INR")
+    payment_status = db.Column(db.String(20), nullable=False, default="paid")  # paid | pending | partial
+    payment_method = db.Column(db.String(30), nullable=True, default="upi")
+    terms_and_conditions = db.Column(db.Text, nullable=True)
+    stored_pdf_filename = db.Column(db.String(255), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    items = db.relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
+    charges = db.relationship("InvoiceCharge", back_populates="invoice", cascade="all, delete-orphan")
+    shares = db.relationship("InvoiceShare", back_populates="invoice", cascade="all, delete-orphan", order_by="desc(InvoiceShare.created_at)")
+    payments = db.relationship("InvoicePayment", back_populates="invoice", cascade="all, delete-orphan", order_by="desc(InvoicePayment.created_at)")
+
+    def to_dict(self, include_details=True):
+        latest_share = self.shares[0].to_dict() if self.shares else None
+        data = {
+            "id": self.id,
+            "user_id": self.user_id,
+            "invoice_number": self.invoice_number,
+            "invoice_date": self.invoice_date,
+            "mode": self.mode,
+            "document_label": self.document_label,
+            "is_gst_invoice": self.document_label == "gst_tax_invoice",
+            "shop_name": self.shop_name,
+            "shop_phone": self.shop_phone,
+            "shop_address": self.shop_address,
+            "seller_gstin": self.seller_gstin,
+            "customer_name": self.customer_name,
+            "customer_phone": self.customer_phone,
+            "metal_value_total": _num(self.metal_value_total),
+            "making_total": _num(self.making_total),
+            "other_total": _num(self.other_total),
+            "discount_total": _num(self.discount_total),
+            "taxable_amount": _num(self.taxable_amount),
+            "gst_rate_pct": _num(self.gst_rate_pct),
+            "tax_total": _num(self.tax_total),
+            "grand_total": _num(self.grand_total),
+            "currency": self.currency,
+            "payment_status": self.payment_status,
+            "payment_method": self.payment_method,
+            "terms_and_conditions": self.terms_and_conditions,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "item_count": len(self.items),
+            "latest_share": latest_share,
+        }
+        if include_details:
+            data["items"] = [it.to_dict() for it in self.items]
+            data["charges"] = [c.to_dict() for c in self.charges]
+            data["payments"] = [p.to_dict() for p in self.payments]
+        return data
+
+
+class InvoiceItem(db.Model):
+    __tablename__ = "invoice_items"
+
+    id = db.Column(db.String(36), primary_key=True, default=_uuid)
+    invoice_id = db.Column(db.String(36), db.ForeignKey("invoices.id"), nullable=False, index=True)
+    category = db.Column(db.String(20), nullable=False, default="gold")  # gold | silver | other
+    product_name = db.Column(db.String(200), nullable=False)
+    purity = db.Column(db.String(20), nullable=True)
+    hsn_code = db.Column(db.String(20), nullable=True, default="7113")
+    weight_g = db.Column(db.Numeric(12, 4), nullable=False)
+    rate_per_g = db.Column(db.Numeric(14, 2), nullable=False)
+    metal_value = db.Column(db.Numeric(14, 2), nullable=False)
+    making_charge = db.Column(db.Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    other_charge = db.Column(db.Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    discount = db.Column(db.Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    line_subtotal = db.Column(db.Numeric(14, 2), nullable=False)
+
+    invoice = db.relationship("Invoice", back_populates="items")
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "category": self.category,
+            "product_name": self.product_name,
+            "purity": self.purity,
+            "hsn_code": self.hsn_code,
+            "weight_g": _num(self.weight_g),
+            "rate_per_g": _num(self.rate_per_g),
+            "metal_value": _num(self.metal_value),
+            "making_charge": _num(self.making_charge),
+            "other_charge": _num(self.other_charge),
+            "discount": _num(self.discount),
+            "line_subtotal": _num(self.line_subtotal),
+        }
+
+
+class InvoiceCharge(db.Model):
+    __tablename__ = "invoice_charges"
+
+    id = db.Column(db.String(36), primary_key=True, default=_uuid)
+    invoice_id = db.Column(db.String(36), db.ForeignKey("invoices.id"), nullable=False, index=True)
+    charge_type = db.Column(db.String(40), nullable=False)  # making | other | gst | cgst | sgst | discount
+    label = db.Column(db.String(120), nullable=False)
+    amount = db.Column(db.Numeric(14, 2), nullable=False)
+    percentage = db.Column(db.Numeric(6, 2), nullable=True)
+
+    invoice = db.relationship("Invoice", back_populates="charges")
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "charge_type": self.charge_type,
+            "label": self.label,
+            "amount": _num(self.amount),
+            "percentage": _num(self.percentage),
+        }
+
+
+class InvoiceShare(db.Model):
+    __tablename__ = "invoice_shares"
+
+    id = db.Column(db.String(36), primary_key=True, default=_uuid)
+    invoice_id = db.Column(db.String(36), db.ForeignKey("invoices.id"), nullable=False, index=True)
+    channel = db.Column(db.String(30), nullable=False, default="link")  # whatsapp | sms | link
+    share_token = db.Column(db.String(80), unique=True, nullable=False, index=True)
+    recipient_phone = db.Column(db.String(24), nullable=True)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    invoice = db.relationship("Invoice", back_populates="shares")
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "channel": self.channel,
+            "share_token": self.share_token,
+            "recipient_phone": self.recipient_phone,
+            "expires_at": self.expires_at.isoformat() if self.expires_at else None,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class InvoicePayment(db.Model):
+    __tablename__ = "invoice_payments"
+
+    id = db.Column(db.String(36), primary_key=True, default=_uuid)
+    invoice_id = db.Column(db.String(36), db.ForeignKey("invoices.id"), nullable=False, index=True)
+    status = db.Column(db.String(20), nullable=False, default="paid")  # paid | pending | partial
+    method = db.Column(db.String(30), nullable=True, default="upi")
+    amount_paid = db.Column(db.Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    reference_note = db.Column(db.String(120), nullable=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    invoice = db.relationship("Invoice", back_populates="payments")
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "status": self.status,
+            "method": self.method,
+            "amount_paid": _num(self.amount_paid),
+            "reference_note": self.reference_note,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
