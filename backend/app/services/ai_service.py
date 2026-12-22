@@ -209,7 +209,7 @@ def _call_gemini(user_prompt: str) -> str | None:
     api_key = current_app.config.get("GEMINI_API_KEY")
     if not api_key:
         return None
-    model = current_app.config.get("GEMINI_MODEL", "gemini-2.5-flash")
+    model = current_app.config.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
     payload = {
         "system_instruction": {"parts": [{"text": _load_system_prompt()}]},
@@ -243,7 +243,7 @@ def generate_bill_explanation(bill_dict: dict, calc: dict, comparisons: list[dic
         )
         llm_text = _call_gemini(prompt)
         if llm_text:
-            return llm_text, current_app.config.get("GEMINI_MODEL", "gemini-2.5-flash")
+            return llm_text, current_app.config.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     return _generate_deterministic_explanation(bill_dict, calc, comparisons, lang), "deterministic-template-v1"
 
@@ -265,7 +265,7 @@ def answer_user_question(question: str, language: str = "hi", analysis_context: 
         )
         llm_text = _call_gemini(prompt)
         if llm_text:
-            return llm_text, current_app.config.get("GEMINI_MODEL", "gemini-2.5-flash")
+            return llm_text, current_app.config.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     # Deterministic grounded Q&A fallback
     if not analysis_context:

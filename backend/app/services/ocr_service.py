@@ -181,7 +181,7 @@ def _extract_with_gemini(file_path: Path) -> dict | None:
     api_key = current_app.config.get("GEMINI_API_KEY")
     if not api_key:
         return None
-    model = current_app.config.get("GEMINI_MODEL", "gemini-2.5-flash")
+    model = current_app.config.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
     mime_type, _ = mimetypes.guess_type(str(file_path))
     mime_type = mime_type or "image/jpeg"
 
