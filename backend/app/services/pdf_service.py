@@ -4,6 +4,7 @@ from pathlib import Path
 
 import qrcode
 from fpdf import FPDF
+from fpdf.enums import XPos, YPos
 
 
 def _safe_text(val) -> str:
@@ -60,15 +61,15 @@ def generate_invoice_pdf_bytes(invoice_dict: dict, verify_url: str) -> bytes:
     pdf.set_xy(14, 7)
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(120, 7, "SahiDaam AI", ln=0)
+    pdf.cell(120, 7, "SahiDaam AI", new_x=XPos.RIGHT, new_y=YPos.TOP)
 
     pdf.set_font("Helvetica", "B", 10)
-    pdf.cell(62, 7, doc_heading, align="R", ln=1)
+    pdf.cell(62, 7, doc_heading, align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     pdf.set_xy(14, 15)
     pdf.set_font("Helvetica", "", 9)
-    pdf.cell(120, 5, "Transparent Digital Jewellery Billing & Verification", ln=0)
-    pdf.cell(62, 5, f"Invoice #: {_safe_text(invoice_dict.get('invoice_number'))}", align="R", ln=1)
+    pdf.cell(120, 5, "Transparent Digital Jewellery Billing & Verification", new_x=XPos.RIGHT, new_y=YPos.TOP)
+    pdf.cell(62, 5, f"Invoice #: {_safe_text(invoice_dict.get('invoice_number'))}", align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     pdf.set_text_color(28, 25, 23)
     pdf.ln(10)
@@ -83,41 +84,41 @@ def generate_invoice_pdf_bytes(invoice_dict: dict, verify_url: str) -> bytes:
     pdf.set_xy(17, y_start + 3)
     pdf.set_font("Helvetica", "B", 8)
     pdf.set_text_color(120, 53, 15)
-    pdf.cell(82, 4, "SELLER / SHOP DETAILS", ln=1)
+    pdf.cell(82, 4, "SELLER / SHOP DETAILS", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_x(17)
     pdf.set_text_color(28, 25, 23)
     pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(82, 6, _safe_text(invoice_dict.get("shop_name") or "Shop"), ln=1)
+    pdf.cell(82, 6, _safe_text(invoice_dict.get("shop_name") or "Shop"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_x(17)
     pdf.set_font("Helvetica", "", 9)
     if invoice_dict.get("shop_phone"):
-        pdf.cell(82, 5, f"Phone: {_safe_text(invoice_dict['shop_phone'])}", ln=1)
+        pdf.cell(82, 5, f"Phone: {_safe_text(invoice_dict['shop_phone'])}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.set_x(17)
     if invoice_dict.get("shop_address"):
         pdf.multi_cell(82, 4.5, _safe_text(invoice_dict["shop_address"]))
         pdf.set_x(17)
     if invoice_dict.get("seller_gstin"):
         pdf.set_font("Helvetica", "B", 8.5)
-        pdf.cell(82, 5, f"GSTIN: {_safe_text(invoice_dict['seller_gstin'])}", ln=1)
+        pdf.cell(82, 5, f"GSTIN: {_safe_text(invoice_dict['seller_gstin'])}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     pdf.set_xy(111, y_start + 3)
     pdf.set_font("Helvetica", "B", 8)
     pdf.set_text_color(120, 53, 15)
-    pdf.cell(82, 4, "CUSTOMER & INVOICE INFO", ln=1)
+    pdf.cell(82, 4, "CUSTOMER & INVOICE INFO", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_x(111)
     pdf.set_text_color(28, 25, 23)
     pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(82, 6, _safe_text(invoice_dict.get("customer_name") or "Customer"), ln=1)
+    pdf.cell(82, 6, _safe_text(invoice_dict.get("customer_name") or "Customer"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_x(111)
     pdf.set_font("Helvetica", "", 9)
     if invoice_dict.get("customer_phone"):
-        pdf.cell(82, 5, f"Phone: {_safe_text(invoice_dict['customer_phone'])}", ln=1)
+        pdf.cell(82, 5, f"Phone: {_safe_text(invoice_dict['customer_phone'])}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.set_x(111)
-    pdf.cell(82, 5, f"Date: {_safe_text(invoice_dict.get('invoice_date'))}", ln=1)
+    pdf.cell(82, 5, f"Date: {_safe_text(invoice_dict.get('invoice_date'))}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_x(111)
     status_str = str(invoice_dict.get("payment_status") or "paid").upper()
     method_str = str(invoice_dict.get("payment_method") or "upi").upper()
-    pdf.cell(82, 5, f"Payment: {status_str} ({method_str})", ln=1)
+    pdf.cell(82, 5, f"Payment: {status_str} ({method_str})", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     pdf.set_y(y_start + 41)
 
@@ -171,7 +172,7 @@ def generate_invoice_pdf_bytes(invoice_dict: dict, verify_url: str) -> bytes:
     pdf.set_xy(49, y_bot + 3)
     pdf.set_font("Helvetica", "B", 9)
     pdf.set_text_color(120, 53, 15)
-    pdf.cell(62, 5, "Scan to Verify Invoice", ln=1)
+    pdf.cell(62, 5, "Scan to Verify Invoice", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_x(49)
     pdf.set_font("Helvetica", "", 7.5)
     pdf.set_text_color(87, 83, 78)
@@ -203,21 +204,21 @@ def generate_invoice_pdf_bytes(invoice_dict: dict, verify_url: str) -> bytes:
     for label, val in rows:
         pdf.set_x(114)
         pdf.cell(44, 6.5, label, border="B", align="L")
-        pdf.cell(38, 6.5, val, border="B", align="R", ln=1)
+        pdf.cell(38, 6.5, val, border="B", align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     pdf.set_x(114)
     pdf.set_fill_color(254, 243, 199)
     pdf.set_font("Helvetica", "B", 11)
     pdf.set_text_color(120, 53, 15)
     pdf.cell(44, 9, "TOTAL AMOUNT", border=1, align="L", fill=True)
-    pdf.cell(38, 9, _fmt_rs(invoice_dict.get("grand_total")), border=1, align="R", fill=True, ln=1)
+    pdf.cell(38, 9, _fmt_rs(invoice_dict.get("grand_total")), border=1, align="R", fill=True, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     pdf.ln(14)
 
     # Terms & Conditions
     pdf.set_text_color(87, 83, 78)
     pdf.set_font("Helvetica", "B", 8.5)
-    pdf.cell(0, 5, "Terms & Conditions / Disclosure", ln=1)
+    pdf.cell(0, 5, "Terms & Conditions / Disclosure", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_font("Helvetica", "", 8)
     default_terms = (
         "1. All monetary calculations are deterministically computed from the listed weights, rates, charges, and taxes.\n"

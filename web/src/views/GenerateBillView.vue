@@ -17,6 +17,22 @@ const gstRatePct = ref(3)
 const generating = ref(false)
 const createdInvoice = ref(null)
 const createdShare = ref(null)
+const shareMsgTab = ref('whatsapp')
+const updatingPayment = ref(false)
+
+async function setPaymentStatus(status) {
+  if (!createdInvoice.value || updatingPayment.value) return
+  updatingPayment.value = true
+  try {
+    const res = await api.updateInvoicePayment(createdInvoice.value.id, { status })
+    createdInvoice.value = res.invoice
+    store.showToast(`Payment status updated to ${status.toUpperCase()}`)
+  } catch (err) {
+    store.showToast(err.message)
+  } finally {
+    updatingPayment.value = false
+  }
+}
 
 const form = ref({
   shop_name: '',
@@ -244,54 +260,169 @@ onMounted(async () => {
     </div>
 
     <!-- Post-Generation Sharing Screen -->
-    <div v-if="createdInvoice && createdShare" class="card success-card stack">
-      <div class="between">
-        <div class="row" style="gap: 0.7rem">
-          <div class="ok-icon"><CheckCircle2 :size="28" /></div>
-          <div>
-            <h2 style="margin: 0; font-size: 1.25rem">
-              {{ store.language === 'en' ? 'Invoice Generated Successfully' : 'बिल सफलतापूर्वक बन गया' }}
-            </h2>
+    <div v-if="createdInvoice && createdShare" class="stack">
+      <div class="card success-card stack">
+        <div class="between">
+          <div class="row" style="gap: 0.75rem">
+            <div class="ok-icon"><CheckCircle2 :size="28" /></div>
+            <div>
+              <h2 style="margin: 0; font-size: 1.25rem">
+                {{ store.language === 'en' ? 'Invoice Generated Successfully' : 'बिल सफलतापूर्वक बन गया' }}
+              </h2>
+              <div class="small muted">
+                <strong>{{ createdInvoice.invoice_number }}.pdf</strong> ·
+                {{ createdInvoice.is_gst_invoice ? 'GST Tax Invoice' : 'Digital Retail Bill' }} ·
+                Total: <strong>{{ formatINR(createdInvoice.grand_total) }}</strong>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <select
+              class="lang-select"
+              :value="createdInvoice.payment_status"
+              :disabled="updatingPayment"
+              @change="setPaymentStatus($event.target.value)"
+            >
+              <option value="paid">Payment: PAID</option>
+              <option value="pending">Payment: PENDING</option>
+              <option value="partial">Payment: PARTIAL</option>
+            </select>
+            <span class="pill pill-verified">Ready</span>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <button class="btn btn-primary" @click="downloadPdf">
+            <Download :size="18" /> Download PDF
+          </button>
+          <button class="btn btn-emerald" @click="openWhatsApp">
+            <MessageCircle :size="18" /> Share on WhatsApp
+          </button>
+          <button class="btn btn-secondary" @click="openSms">
+            <Smartphone :size="18" /> Share via SMS
+          </button>
+        </div>
+
+        <div class="row">
+          <button class="btn btn-secondary btn-sm" @click="nativeSharePdf">
+            <Share2 :size="15" /> Native Share (PDF/App)
+          </button>
+          <button class="btn btn-secondary btn-sm" @click="copyText(createdShare.whatsapp_message, 'WhatsApp message copied!')">
+            <Copy :size="15" /> Copy WhatsApp message
+          </button>
+          <button class="btn btn-secondary btn-sm" @click="copyText(createdShare.sms_message, 'SMS message copied!')">
+            <Copy :size="15" /> Copy SMS message
+          </button>
+          <button class="btn btn-secondary btn-sm" @click="router.push(`/invoices/verify/${createdShare.share_token}`)">
+            <ExternalLink :size="15" /> Open QR Verify Page
+          </button>
+        </div>
+      </div>
+
+      <!-- Two-Column Live Invoice Preview + QR Verification -->
+      <div class="preview-split">
+        <div class="card stack">
+          <div class="between" style="border-bottom: 1px solid var(--border); padding-bottom: 0.65rem">
+            <div>
+              <div style="font-size: 1.08rem; font-weight: 800">{{ createdInvoice.shop_name }}</div>
+              <div class="small muted">
+                <span v-if="createdInvoice.shop_phone">{{ createdInvoice.shop_phone }} · </span>
+                <span v-if="createdInvoice.shop_address">{{ createdInvoice.shop_address }}</span>
+              </div>
+              <div v-if="createdInvoice.seller_gstin" class="small"><strong>GSTIN:</strong> {{ createdInvoice.seller_gstin }}</div>
+            </div>
+            <div style="text-align: right">
+              <span class="pill" :class="createdInvoice.is_gst_invoice ? 'pill-verified' : 'pill-snapshot'">
+                {{ createdInvoice.is_gst_invoice ? 'TAX INVOICE (GST)' : 'DIGITAL RETAIL BILL' }}
+              </span>
+              <div class="small muted" style="margin-top: 0.25rem">{{ createdInvoice.invoice_date }}</div>
+            </div>
+          </div>
+
+          <div class="between small">
+            <div>
+              <span class="soft">Customer:</span> <strong>{{ createdInvoice.customer_name }}</strong>
+              <span v-if="createdInvoice.customer_phone" class="muted"> · {{ createdInvoice.customer_phone }}</span>
+            </div>
+            <div>
+              <span class="soft">Payment:</span>
+              <strong style="margin-left: 0.25rem">{{ createdInvoice.payment_status.toUpperCase() }}</strong>
+              ({{ createdInvoice.payment_method?.toUpperCase() }})
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Purity</th>
+                  <th class="num">Wt (g)</th>
+                  <th class="num">Rate/g</th>
+                  <th class="num">Metal</th>
+                  <th class="num">Making</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="it in createdInvoice.items" :key="it.id">
+                  <td><strong>{{ it.product_name }}</strong></td>
+                  <td>{{ it.purity || '-' }}</td>
+                  <td class="num">{{ it.weight_g }}</td>
+                  <td class="num">{{ formatINR(it.rate_per_g) }}</td>
+                  <td class="num">{{ formatINR(it.metal_value) }}</td>
+                  <td class="num">{{ formatINR(it.making_charge) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card card-warm between">
             <div class="small muted">
-              <strong>{{ createdInvoice.invoice_number }}.pdf</strong> ·
-              {{ createdInvoice.is_gst_invoice ? 'GST Tax Invoice' : 'Digital Retail Bill' }} ·
-              Total: <strong>{{ formatINR(createdInvoice.grand_total) }}</strong>
+              Metal: <strong>{{ formatINR(createdInvoice.metal_value_total) }}</strong> ·
+              Making: <strong>{{ formatINR(createdInvoice.making_total) }}</strong> ·
+              Tax ({{ createdInvoice.gst_rate_pct }}%): <strong>{{ formatINR(createdInvoice.tax_total) }}</strong>
+            </div>
+            <div style="font-size: 1.35rem; font-weight: 800; color: var(--gold-deep)">
+              {{ formatINR(createdInvoice.grand_total) }}
             </div>
           </div>
         </div>
-        <span class="pill pill-verified">Ready</span>
-      </div>
 
-      <div class="grid-3">
-        <button class="btn btn-primary" @click="downloadPdf">
-          <Download :size="18" /> Download PDF
-        </button>
-        <button class="btn btn-emerald" @click="openWhatsApp">
-          <MessageCircle :size="18" /> Share on WhatsApp
-        </button>
-        <button class="btn btn-secondary" @click="openSms">
-          <Smartphone :size="18" /> Share via SMS
-        </button>
-      </div>
+        <div class="card stack" style="align-items: center; text-align: center">
+          <strong style="font-size: 0.96rem">Scan QR to Verify Invoice</strong>
+          <img
+            :src="`/api/v1/invoices/public/${createdShare.share_token}/qr`"
+            alt="Invoice Verification QR Code"
+            class="qr-preview"
+          />
+          <div class="small muted" style="word-break: break-all; width: 100%">
+            {{ createdShare.verify_url }}
+          </div>
+          <button
+            class="btn btn-secondary btn-sm btn-block"
+            @click="copyText(createdShare.verify_url, 'Verification link copied!')"
+          >
+            <Copy :size="14" /> Copy Verification Link
+          </button>
 
-      <div class="row">
-        <button class="btn btn-secondary btn-sm" @click="nativeSharePdf">
-          <Share2 :size="15" /> Native Share (PDF/App)
-        </button>
-        <button class="btn btn-secondary btn-sm" @click="copyText(createdShare.whatsapp_message, 'WhatsApp message copied!')">
-          <Copy :size="15" /> Copy WhatsApp message
-        </button>
-        <button class="btn btn-secondary btn-sm" @click="copyText(createdShare.sms_message, 'SMS message copied!')">
-          <Copy :size="15" /> Copy SMS message
-        </button>
-        <button class="btn btn-secondary btn-sm" @click="router.push(`/invoices/verify/${createdShare.share_token}`)">
-          <ExternalLink :size="15" /> Open QR Verify Page
-        </button>
-      </div>
-
-      <div class="card card-warm small">
-        <strong>Customer Verification Link (valid 30 days):</strong><br />
-        <span style="word-break: break-all">{{ createdShare.verify_url }}</span>
+          <div class="msg-preview">
+            <div class="row" style="gap: 0.35rem; margin-bottom: 0.45rem">
+              <button
+                type="button"
+                class="chip-sm"
+                :class="{ active: shareMsgTab === 'whatsapp' }"
+                @click="shareMsgTab = 'whatsapp'"
+              >WhatsApp</button>
+              <button
+                type="button"
+                class="chip-sm"
+                :class="{ active: shareMsgTab === 'sms' }"
+                @click="shareMsgTab = 'sms'"
+              >SMS</button>
+            </div>
+            <pre class="msg-text">{{ shareMsgTab === 'whatsapp' ? createdShare.whatsapp_message : createdShare.sms_message }}</pre>
+          </div>
+        </div>
       </div>
 
       <div class="between">
@@ -474,6 +605,57 @@ onMounted(async () => {
   border-radius: 12px;
   padding: 0.2rem;
   gap: 0.2rem;
+  flex-shrink: 0;
+}
+.preview-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+@media (min-width: 900px) {
+  .preview-split {
+    grid-template-columns: 1fr 290px;
+    align-items: start;
+  }
+}
+.qr-preview {
+  width: 156px;
+  height: 156px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #fff;
+  padding: 6px;
+}
+.msg-preview {
+  width: 100%;
+  text-align: left;
+  border-top: 1px solid var(--border);
+  padding-top: 0.65rem;
+}
+.chip-sm {
+  border: 1px solid var(--border-strong);
+  background: #fff;
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chip-sm.active {
+  background: var(--gold-deep);
+  color: #fff;
+  border-color: var(--gold-deep);
+}
+.msg-text {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  background: #fbf9f5;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.6rem;
 }
 .mode-switch button {
   border: 0;

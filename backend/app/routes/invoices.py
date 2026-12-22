@@ -380,6 +380,24 @@ def public_verify_invoice(token: str):
     }), 200
 
 
+@invoices_bp.get("/public/<token>/qr")
+def public_invoice_qr(token: str):
+    share = _get_valid_share(token)
+    if not share or not share.invoice:
+        return error_response("SHARE_EXPIRED_OR_INVALID", "This invoice verification link is invalid or expired.", 404)
+    import qrcode
+
+    verify_url = _build_verify_url(token)
+    qr = qrcode.QRCode(version=1, box_size=6, border=2)
+    qr.add_data(verify_url)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="#1c1917", back_color="#ffffff")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png")
+
+
 @invoices_bp.get("/public/<token>/pdf")
 def public_download_invoice_pdf(token: str):
     share = _get_valid_share(token)
