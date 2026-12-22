@@ -1,15 +1,18 @@
 <script setup>
-import { onMounted, computed } from 'vue'
+import { onMounted, computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Home, Camera, TrendingUp, MessageCircle, FileText, User } from 'lucide-vue-next'
+import { Home, Camera, TrendingUp, MessageCircle, FileText, User, ShieldCheck } from 'lucide-vue-next'
 import { store } from './stores/appStore'
+import { api } from './services/api'
 import { SUPPORTED_LANGUAGES, t } from './i18n/messages'
 
 const router = useRouter()
 const labels = computed(() => t(store.language))
+const healthInfo = ref(null)
 
-onMounted(() => {
-  store.init()
+onMounted(async () => {
+  await store.init()
+  healthInfo.value = await api.health().catch(() => null)
 })
 </script>
 
@@ -61,6 +64,24 @@ onMounted(() => {
     <main class="main-content">
       <router-view />
     </main>
+
+    <footer class="app-footer">
+      <div class="app-footer-inner">
+        <div class="row" style="gap: 0.4rem">
+          <ShieldCheck :size="15" color="#065f46" />
+          <strong>SahiDaam AI</strong>
+          <span>· {{ labels.tagline }}</span>
+        </div>
+        <div v-if="healthInfo?.providers" class="row" style="gap: 0.45rem">
+          <span class="pill pill-snapshot">
+            OCR: {{ healthInfo.providers.ocr_mode === 'gemini_vision' ? 'Gemini Vision' : 'Editable Review' }}
+          </span>
+          <span class="pill pill-verified">
+            Math: Python Decimal
+          </span>
+        </div>
+      </div>
+    </footer>
 
     <nav class="bottom-nav">
       <router-link to="/"><Home :size="20" /><span>{{ labels.nav.home }}</span></router-link>

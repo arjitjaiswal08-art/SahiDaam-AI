@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, Edit3, Volume2, Square, ShieldAlert, Scale, Calculator, MessageCircle } from 'lucide-vue-next'
+import { ArrowLeft, Edit3, Volume2, Square, ShieldAlert, Scale, Calculator, MessageCircle, Printer, Share2 } from 'lucide-vue-next'
 import StatusBadge from '../components/StatusBadge.vue'
 import BillVoiceChat from '../components/BillVoiceChat.vue'
 import { api } from '../services/api'
@@ -81,6 +81,28 @@ function toggleReadAloud() {
   })
 }
 
+function printReport() {
+  window.print()
+}
+
+async function copySummary() {
+  if (!bill.value || !analysis.value) return
+  const shop = bill.value.shop_name || 'Jewellery Bill'
+  const text = [
+    `SahiDaam AI — ${shop}`,
+    `Bill Total: ${formatINR(analysis.value.billed_amount)}`,
+    analysis.value.expected_amount !== null ? `Calculated Sum: ${formatINR(analysis.value.expected_amount)}` : '',
+    '',
+    currentExplanation.value,
+  ].filter(Boolean).join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+    store.showToast(store.language === 'en' ? 'Report summary copied!' : 'रिपोर्ट कॉपी हो गई! अब WhatsApp पर शेयर कर सकते हैं।')
+  } catch {
+    store.showToast('Unable to copy automatically.')
+  }
+}
+
 watch(() => store.language, (newLang) => {
   if (analysis.value) switchExplanationLang(newLang)
 })
@@ -107,10 +129,20 @@ onMounted(loadBill)
           <span v-if="bill.is_sample" class="pill pill-snapshot">Illustrative Sample</span>
         </p>
       </div>
-      <button class="btn btn-secondary" @click="router.push(`/bills/${bill.id}/review`)">
-        <Edit3 :size="17" />
-        {{ store.language === 'en' ? 'Edit Fields' : 'बिल सुधारें' }}
-      </button>
+      <div class="row no-print">
+        <button class="btn btn-secondary btn-sm" @click="copySummary">
+          <Share2 :size="15" />
+          {{ store.language === 'en' ? 'Copy Summary' : 'कॉपी करें' }}
+        </button>
+        <button class="btn btn-secondary btn-sm" @click="printReport">
+          <Printer :size="15" />
+          {{ store.language === 'en' ? 'Print / PDF' : 'प्रिंट / PDF' }}
+        </button>
+        <button class="btn btn-secondary btn-sm" @click="router.push(`/bills/${bill.id}/review`)">
+          <Edit3 :size="15" />
+          {{ store.language === 'en' ? 'Edit Fields' : 'बिल सुधारें' }}
+        </button>
+      </div>
     </div>
 
     <!-- Separate Arithmetic vs Price Status Cards (PRD Section 5.4) -->
@@ -278,7 +310,7 @@ onMounted(loadBill)
     </div>
 
     <!-- Ask AI Drawer Embedded -->
-    <div class="card">
+    <div class="card no-print">
       <h2 class="section-title">
         <MessageCircle :size="19" color="#b45309" />
         {{ store.language === 'en' ? 'Ask SahiDaam AI About This Bill' : 'इस बिल पर AI से सवाल पूछें (बोलकर या लिखकर)' }}

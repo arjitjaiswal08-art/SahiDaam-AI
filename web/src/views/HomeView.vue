@@ -109,6 +109,28 @@ function badgeClassFor(id) {
       </div>
     </section>
 
+    <!-- How It Works -->
+    <section class="stack">
+      <h2 class="section-title" style="margin: 0">{{ labels.home.howTitle }}</h2>
+      <div class="grid-3">
+        <div class="card how-card">
+          <div class="how-icon amber"><Camera :size="20" /></div>
+          <div class="how-title">{{ labels.home.step1Title }}</div>
+          <div class="small muted">{{ labels.home.step1Desc }}</div>
+        </div>
+        <div class="card how-card">
+          <div class="how-icon emerald"><ShieldCheck :size="20" /></div>
+          <div class="how-title">{{ labels.home.step2Title }}</div>
+          <div class="small muted">{{ labels.home.step2Desc }}</div>
+        </div>
+        <div class="card how-card">
+          <div class="how-icon gold"><MessageCircle :size="20" /></div>
+          <div class="how-title">{{ labels.home.step3Title }}</div>
+          <div class="small muted">{{ labels.home.step3Desc }}</div>
+        </div>
+      </div>
+    </section>
+
     <!-- Quick Action Tiles -->
     <section>
       <h2 class="section-title">{{ labels.home.quickActions }}</h2>
@@ -272,5 +294,25 @@ function badgeClassFor(id) {
   font-weight: 700;
   font-size: 0.98rem;
   color: var(--text);
+}
+.how-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.how-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 0.25rem;
+}
+.how-icon.amber { background: #fef3c7; color: #b45309; }
+.how-icon.emerald { background: #ecfdf5; color: #065f46; }
+.how-icon.gold { background: #ffedd5; color: #9a3412; }
+.how-title {
+  font-weight: 700;
+  font-size: 0.98rem;
 }
 </style>

@@ -14,9 +14,9 @@ const previewUrl = ref(null)
 const rotation = ref(0)
 const uploading = ref(false)
 const busySample = ref(null)
+const dragActive = ref(false)
 
-function onFilePicked(event) {
-  const file = event.target.files?.[0]
+function handleSelectedFile(file) {
   if (!file) return
   selectedFile.value = file
   rotation.value = 0
@@ -25,6 +25,21 @@ function onFilePicked(event) {
   } else {
     previewUrl.value = null
   }
+}
+
+function onFilePicked(event) {
+  handleSelectedFile(event.target.files?.[0])
+}
+
+function onDrop(event) {
+  dragActive.value = false
+  handleSelectedFile(event.dataTransfer?.files?.[0])
+}
+
+function formatSize(bytes) {
+  if (!bytes) return ''
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
 function clearFile() {
@@ -88,10 +103,16 @@ async function openSample(sampleId) {
     </div>
 
     <!-- Upload & Camera Card -->
-    <div class="card upload-card">
+    <div
+      class="card upload-card"
+      :class="{ 'drag-active': dragActive }"
+      @dragover.prevent="dragActive = true"
+      @dragleave.prevent="dragActive = false"
+      @drop.prevent="onDrop"
+    >
       <div v-if="!selectedFile" class="upload-empty">
         <div class="upload-icon"><Camera :size="36" /></div>
-        <h3>{{ store.language === 'en' ? 'Capture or choose invoice file' : 'बिल की फोटो लें या फाइल चुनें' }}</h3>
+        <h3>{{ store.language === 'en' ? 'Capture, drag & drop, or choose invoice file' : 'बिल की फोटो लें, खींचकर छोड़ें या फाइल चुनें' }}</h3>
         <p class="soft small">PNG, JPG, WEBP or PDF (Max 12 MB)</p>
 
         <div class="row" style="justify-content: center; margin-top: 0.75rem">
@@ -133,6 +154,12 @@ async function openSample(sampleId) {
         <div v-else class="pdf-badge">
           <FileText :size="36" />
           <strong>{{ selectedFile.name }}</strong>
+          <span class="soft small">{{ formatSize(selectedFile.size) }}</span>
+        </div>
+
+        <div class="between soft small">
+          <span>{{ selectedFile.name }}</span>
+          <span>{{ formatSize(selectedFile.size) }}</span>
         </div>
 
         <div class="row" style="justify-content: center">
@@ -198,6 +225,11 @@ async function openSample(sampleId) {
   border-width: 2px;
   border-color: var(--border-strong);
   background: #fffdf9;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.upload-card.drag-active {
+  border-color: var(--gold-bright);
+  background: #fef8ea;
 }
 .upload-empty {
   text-align: center;
