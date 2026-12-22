@@ -112,7 +112,7 @@ def demo_login():
     user = User.query.filter_by(phone_number="+919999900000").first()
     if not user:
         user = User(
-            full_name="Atodhya Jaiswal",
+            full_name="Ayodhya Jaiswal",
             phone_number="+919999900000",
             preferred_language="hi",
             state="Uttar Pradesh",
