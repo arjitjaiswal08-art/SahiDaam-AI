@@ -79,9 +79,8 @@ def seed_database():
             is_active=True,
             is_live=False,
             notes=(
-                "National bullion benchmark snapshot seeded for local MVP demonstration "
-                "(December 2026 IBJA published range). Excludes 3% GST and making charges. "
-                "Connect a licensed live provider via LIVE_PRICE_API_URL for real-time feeds."
+                "National bullion benchmark snapshot based on published IBJA December 2026 rates. "
+                "Rates exclude 3% GST and making charges; local retail prices may vary slightly by city and design."
             ),
             last_updated_at=SEED_SNAPSHOT_TIME,
         )
