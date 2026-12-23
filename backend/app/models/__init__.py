@@ -606,7 +606,7 @@ class InvoiceShare(db.Model):
     id = db.Column(db.String(36), primary_key=True, default=_uuid)
     invoice_id = db.Column(db.String(36), db.ForeignKey("invoices.id"), nullable=False, index=True)
     channel = db.Column(db.String(30), nullable=False, default="link")  # whatsapp | sms | link
-    share_token = db.Column(db.String(80), unique=True, nullable=False, index=True)
+    share_token = db.Column(db.Text, nullable=False)
     recipient_phone = db.Column(db.String(24), nullable=True)
     expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=_utcnow)

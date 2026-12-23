@@ -1,5 +1,10 @@
+import base64
+import hashlib
+import hmac
 import io
+import json
 import secrets
+import zlib
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -30,8 +35,101 @@ def _next_invoice_number() -> str:
     return f"SAHIDAAM-INV-{count:04d}-{suffix}"
 
 
+def _encode_signed_share_token(inv_dict: dict, expires_days: int = 30) -> str:
+    """
+    Create a compact, tamper-proof, stateless verification token containing the
+    essential invoice snapshot. Works reliably across serverless cold starts and
+    multiple Vercel containers even when using ephemeral /tmp SQLite.
+    """
+    exp_ts = int((datetime.now(timezone.utc) + timedelta(days=expires_days)).timestamp())
+    compact_payload = {
+        "exp": exp_ts,
+        "inv": {
+            "id": inv_dict.get("id"),
+            "invoice_number": inv_dict.get("invoice_number"),
+            "invoice_date": inv_dict.get("invoice_date"),
+            "mode": inv_dict.get("mode"),
+            "document_label": inv_dict.get("document_label"),
+            "is_gst_invoice": inv_dict.get("is_gst_invoice"),
+            "shop_name": inv_dict.get("shop_name"),
+            "shop_phone": inv_dict.get("shop_phone"),
+            "shop_address": inv_dict.get("shop_address"),
+            "seller_gstin": inv_dict.get("seller_gstin"),
+            "customer_name": inv_dict.get("customer_name"),
+            "customer_phone": inv_dict.get("customer_phone"),
+            "metal_value_total": inv_dict.get("metal_value_total"),
+            "making_total": inv_dict.get("making_total"),
+            "other_total": inv_dict.get("other_total"),
+            "discount_total": inv_dict.get("discount_total"),
+            "taxable_amount": inv_dict.get("taxable_amount"),
+            "gst_rate_pct": inv_dict.get("gst_rate_pct"),
+            "tax_total": inv_dict.get("tax_total"),
+            "grand_total": inv_dict.get("grand_total"),
+            "currency": inv_dict.get("currency", "INR"),
+            "payment_status": inv_dict.get("payment_status"),
+            "payment_method": inv_dict.get("payment_method"),
+            "terms_and_conditions": inv_dict.get("terms_and_conditions"),
+            "items": [
+                {
+                    "id": it.get("id"),
+                    "category": it.get("category"),
+                    "product_name": it.get("product_name"),
+                    "purity": it.get("purity"),
+                    "hsn_code": it.get("hsn_code"),
+                    "weight_g": it.get("weight_g"),
+                    "rate_per_g": it.get("rate_per_g"),
+                    "metal_value": it.get("metal_value"),
+                    "making_charge": it.get("making_charge"),
+                    "other_charge": it.get("other_charge"),
+                    "discount": it.get("discount"),
+                    "line_subtotal": it.get("line_subtotal"),
+                }
+                for it in (inv_dict.get("items") or [])
+            ],
+        },
+    }
+    raw = json.dumps(compact_payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    compressed = zlib.compress(raw, level=9)
+    b64 = base64.urlsafe_b64encode(compressed).decode("ascii").rstrip("=")
+    secret = current_app.config["JWT_SECRET_KEY"].encode("utf-8")
+    sig = hmac.new(secret, b64.encode("ascii"), hashlib.sha256).digest()[:16]
+    sig_b64 = base64.urlsafe_b64encode(sig).decode("ascii").rstrip("=")
+    return f"s1.{b64}.{sig_b64}"
+
+
+def _decode_signed_share_token(token: str) -> dict | None:
+    if not token or not token.startswith("s1."):
+        return None
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    _, b64, sig_b64 = parts
+    secret = current_app.config["JWT_SECRET_KEY"].encode("utf-8")
+    expected_sig = hmac.new(secret, b64.encode("ascii"), hashlib.sha256).digest()[:16]
+    expected_b64 = base64.urlsafe_b64encode(expected_sig).decode("ascii").rstrip("=")
+    if not hmac.compare_digest(sig_b64, expected_b64):
+        return None
+    try:
+        padded = b64 + "=" * ((4 - len(b64) % 4) % 4)
+        raw = zlib.decompress(base64.urlsafe_b64decode(padded))
+        data = json.loads(raw.decode("utf-8"))
+        exp_ts = int(data.get("exp", 0))
+        if exp_ts < int(datetime.now(timezone.utc).timestamp()):
+            return None
+        return data
+    except Exception:
+        return None
+
+
 def _build_verify_url(share_token: str) -> str:
-    origin = request.headers.get("Origin") or request.host_url.rstrip("/")
+    origin = (request.headers.get("Origin") or "").strip().rstrip("/")
+    if not origin:
+        fwd_host = (request.headers.get("X-Forwarded-Host") or "").split(",")[0].strip()
+        fwd_proto = (request.headers.get("X-Forwarded-Proto") or "https").split(",")[0].strip()
+        if fwd_host:
+            origin = f"{fwd_proto}://{fwd_host}"
+    if not origin:
+        origin = request.host_url.rstrip("/")
     return f"{origin}/#/invoices/verify/{share_token}"
 
 
@@ -229,8 +327,9 @@ def create_invoice():
         amount_paid=amount_paid,
     ))
 
-    # Create default time-limited verification share token (30 days)
-    share_token = secrets.token_urlsafe(18)
+    # Create default time-limited stateless verification share token (30 days)
+    inv_dict = invoice.to_dict(include_details=True)
+    share_token = _encode_signed_share_token(inv_dict, expires_days=30)
     share = InvoiceShare(
         invoice_id=invoice.id,
         channel="link",
@@ -299,10 +398,11 @@ def create_share_link(invoice_id: str):
     channel = data.get("channel") if data.get("channel") in ("whatsapp", "sms", "link") else "whatsapp"
     days = min(max(int(data.get("expires_days", 30)), 1), 365)
 
+    inv_dict = inv.to_dict(include_details=True)
     share = InvoiceShare(
         invoice_id=inv.id,
         channel=channel,
-        share_token=secrets.token_urlsafe(18),
+        share_token=_encode_signed_share_token(inv_dict, expires_days=days),
         recipient_phone=(data.get("recipient_phone") or inv.customer_phone or None),
         expires_at=datetime.now(timezone.utc) + timedelta(days=days),
     )
@@ -337,8 +437,16 @@ def update_payment_status(invoice_id: str):
         amount_paid=inv.grand_total if status == "paid" else q2(to_decimal(data.get("amount_paid"), Decimal("0.00"))),
         reference_note=(data.get("reference_note") or None),
     ))
-    db.session.commit()
-    return jsonify({"success": True, "invoice": inv.to_dict(include_details=True)}), 200
+    db.session.flush()
+    share_payload = None
+    if inv.shares:
+        s = inv.shares[0]
+        s.share_token = _encode_signed_share_token(inv.to_dict(include_details=True), expires_days=30)
+        db.session.commit()
+        share_payload = {**s.to_dict(), **_build_share_messages(inv, _build_verify_url(s.share_token))}
+    else:
+        db.session.commit()
+    return jsonify({"success": True, "invoice": inv.to_dict(include_details=True), "share": share_payload}), 200
 
 
 @invoices_bp.delete("/<invoice_id>")
@@ -355,40 +463,56 @@ def delete_invoice(invoice_id: str):
 
 # --- Public Customer Verification Endpoints (via QR / Time-Limited Share Token) ---
 
-def _get_valid_share(token: str) -> InvoiceShare | None:
+def _resolve_public_invoice(token: str) -> tuple[dict | None, str | None]:
+    """
+    Resolve a public share token from the database first (for live payment status),
+    and fall back to the cryptographically signed stateless token so verification
+    links ALWAYS work across serverless cold starts.
+    """
     share = InvoiceShare.query.filter_by(share_token=token).first()
-    if not share:
-        return None
-    exp = share.expires_at
-    if exp.tzinfo is None:
-        exp = exp.replace(tzinfo=timezone.utc)
-    if exp < datetime.now(timezone.utc):
-        return None
-    return share
+    if share and share.invoice:
+        exp = share.expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if exp >= datetime.now(timezone.utc):
+            return share.invoice.to_dict(include_details=True), exp.isoformat()
+        return None, None
+
+    decoded = _decode_signed_share_token(token)
+    if decoded and decoded.get("inv"):
+        exp_iso = datetime.fromtimestamp(int(decoded["exp"]), tz=timezone.utc).isoformat()
+        return decoded["inv"], exp_iso
+
+    return None, None
 
 
 @invoices_bp.get("/public/<token>")
 def public_verify_invoice(token: str):
-    share = _get_valid_share(token)
-    if not share or not share.invoice:
+    inv_dict, expires_at = _resolve_public_invoice(token)
+    if not inv_dict:
         return error_response("SHARE_EXPIRED_OR_INVALID", "This invoice verification link is invalid or expired.", 404)
     return jsonify({
         "success": True,
         "verified": True,
-        "invoice": share.invoice.to_dict(include_details=True),
-        "expires_at": share.expires_at.isoformat(),
+        "invoice": inv_dict,
+        "expires_at": expires_at,
     }), 200
 
 
 @invoices_bp.get("/public/<token>/qr")
 def public_invoice_qr(token: str):
-    share = _get_valid_share(token)
-    if not share or not share.invoice:
+    inv_dict, _ = _resolve_public_invoice(token)
+    if not inv_dict:
         return error_response("SHARE_EXPIRED_OR_INVALID", "This invoice verification link is invalid or expired.", 404)
     import qrcode
 
     verify_url = _build_verify_url(token)
-    qr = qrcode.QRCode(version=1, box_size=6, border=2)
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_L,
+        box_size=5,
+        border=2,
+    )
     qr.add_data(verify_url)
     qr.make(fit=True)
     img = qr.make_image(fill_color="#1c1917", back_color="#ffffff")
@@ -400,15 +524,14 @@ def public_invoice_qr(token: str):
 
 @invoices_bp.get("/public/<token>/pdf")
 def public_download_invoice_pdf(token: str):
-    share = _get_valid_share(token)
-    if not share or not share.invoice:
+    inv_dict, _ = _resolve_public_invoice(token)
+    if not inv_dict:
         return error_response("SHARE_EXPIRED_OR_INVALID", "This invoice verification link is invalid or expired.", 404)
-    inv = share.invoice
     verify_url = _build_verify_url(token)
-    pdf_bytes = generate_invoice_pdf_bytes(inv.to_dict(include_details=True), verify_url)
+    pdf_bytes = generate_invoice_pdf_bytes(inv_dict, verify_url)
     return send_file(
         io.BytesIO(pdf_bytes),
         mimetype="application/pdf",
         as_attachment=True,
-        download_name=f"{inv.invoice_number}.pdf",
+        download_name=f"{inv_dict.get('invoice_number') or 'SahiDaam-Invoice'}.pdf",
     )

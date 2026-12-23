@@ -5,7 +5,7 @@ import {
   FilePlus2, Plus, Trash2, Download, Share2, Copy, CheckCircle2,
   MessageCircle, Smartphone, ExternalLink, Store, User, Sparkles, RotateCcw
 } from 'lucide-vue-next'
-import { api } from '../services/api'
+import { api, saveLocalInvoiceRecord } from '../services/api'
 import { store } from '../stores/appStore'
 import { formatINR } from '../utils/format'
 
@@ -17,8 +17,59 @@ const gstRatePct = ref(3)
 const generating = ref(false)
 const createdInvoice = ref(null)
 const createdShare = ref(null)
+const recipientPhone = ref('')
 const shareMsgTab = ref('whatsapp')
 const updatingPayment = ref(false)
+
+function normalizeWhatsAppPhone(raw) {
+  let digits = String(raw || '').replace(/[^\d]/g, '')
+  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1)
+  if (digits.length === 10) return `91${digits}`
+  if (digits.length >= 11 && digits.length <= 15) return digits
+  return ''
+}
+
+const liveVerifyUrl = computed(() => {
+  if (!createdShare.value?.share_token) return ''
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  return `${origin}/#/invoices/verify/${createdShare.value.share_token}`
+})
+
+const liveWhatsappMessage = computed(() => {
+  if (!createdInvoice.value || !createdShare.value) return ''
+  const inv = createdInvoice.value
+  const docType = inv.is_gst_invoice ? 'GST Tax Invoice' : 'Digital Bill'
+  return [
+    `नमस्ते ${inv.customer_name} जी,`,
+    `${inv.shop_name} की ओर से आपका ${docType} तैयार है।`,
+    `बिल नं: ${inv.invoice_number}`,
+    `कुल राशि: ${formatINR(inv.grand_total)} (${inv.payment_status.toUpperCase()})`,
+    `PDF व QR जांच लिंक: ${liveVerifyUrl.value}`,
+  ].join('\n')
+})
+
+const liveSmsMessage = computed(() => {
+  if (!createdInvoice.value || !createdShare.value) return ''
+  const inv = createdInvoice.value
+  const docType = inv.is_gst_invoice ? 'GST Tax Invoice' : 'Digital Bill'
+  return `${inv.shop_name}: Your ${docType} #${inv.invoice_number} for ${formatINR(inv.grand_total)} is ready. View/Download PDF: ${liveVerifyUrl.value}`
+})
+
+const whatsappHref = computed(() => {
+  if (!createdShare.value) return '#'
+  const phone = normalizeWhatsAppPhone(recipientPhone.value)
+  const text = encodeURIComponent(liveWhatsappMessage.value)
+  return phone
+    ? `https://api.whatsapp.com/send?phone=${phone}&text=${text}`
+    : `https://api.whatsapp.com/send?text=${text}`
+})
+
+const smsHref = computed(() => {
+  if (!createdShare.value) return '#'
+  const phone = normalizeWhatsAppPhone(recipientPhone.value)
+  const target = phone ? `+${phone}` : ''
+  return `sms:${target}?body=${encodeURIComponent(liveSmsMessage.value)}`
+})
 
 async function setPaymentStatus(status) {
   if (!createdInvoice.value || updatingPayment.value) return
@@ -26,6 +77,8 @@ async function setPaymentStatus(status) {
   try {
     const res = await api.updateInvoicePayment(createdInvoice.value.id, { status })
     createdInvoice.value = res.invoice
+    if (res.share) createdShare.value = res.share
+    saveLocalInvoiceRecord(createdInvoice.value, createdShare.value)
     store.showToast(`Payment status updated to ${status.toUpperCase()}`)
   } catch (err) {
     store.showToast(err.message)
@@ -142,6 +195,8 @@ async function generateInvoice() {
     })
     createdInvoice.value = res.invoice
     createdShare.value = res.share
+    recipientPhone.value = res.invoice.customer_phone || ''
+    saveLocalInvoiceRecord(res.invoice, res.share)
     store.showToast(store.language === 'en' ? 'Digital invoice generated!' : 'डिजिटल बिल तैयार हो गया!')
   } catch (err) {
     store.showToast(err.message)
@@ -153,7 +208,7 @@ async function generateInvoice() {
 async function downloadPdf() {
   if (!createdInvoice.value) return
   try {
-    const blob = await api.fetchInvoicePdfBlob(createdInvoice.value.id)
+    const blob = await api.fetchInvoicePdfBlob(createdInvoice.value.id, createdShare.value?.share_token)
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -168,40 +223,26 @@ async function downloadPdf() {
 async function nativeSharePdf() {
   if (!createdInvoice.value) return
   try {
-    const blob = await api.fetchInvoicePdfBlob(createdInvoice.value.id)
+    const blob = await api.fetchInvoicePdfBlob(createdInvoice.value.id, createdShare.value?.share_token)
     const file = new File([blob], `${createdInvoice.value.invoice_number}.pdf`, { type: 'application/pdf' })
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({
         title: createdInvoice.value.invoice_number,
-        text: createdShare.value?.sms_message || '',
+        text: liveSmsMessage.value,
         files: [file],
       })
     } else if (navigator.share) {
       await navigator.share({
         title: createdInvoice.value.invoice_number,
-        text: createdShare.value?.whatsapp_message || '',
-        url: createdShare.value?.verify_url,
+        text: liveWhatsappMessage.value,
+        url: liveVerifyUrl.value,
       })
     } else {
-      await copyText(createdShare.value?.whatsapp_message, 'WhatsApp message copied!')
+      await copyText(liveWhatsappMessage.value, 'WhatsApp message copied!')
     }
   } catch (err) {
     if (err.name !== 'AbortError') store.showToast(err.message)
   }
-}
-
-function openWhatsApp() {
-  if (!createdShare.value) return
-  const phone = (createdInvoice.value?.customer_phone || '').replace(/[^\d]/g, '')
-  const target = phone.length === 10 ? `91${phone}` : phone
-  const url = `https://wa.me/${target}?text=${encodeURIComponent(createdShare.value.whatsapp_message)}`
-  window.open(url, '_blank', 'noopener')
-}
-
-function openSms() {
-  if (!createdShare.value) return
-  const phone = (createdInvoice.value?.customer_phone || '').replace(/[^\d+]/g, '')
-  window.open(`sms:${phone}?body=${encodeURIComponent(createdShare.value.sms_message)}`, '_blank')
 }
 
 async function copyText(text, label) {
@@ -291,29 +332,55 @@ onMounted(async () => {
           </div>
         </div>
 
+        <div class="recipient-bar">
+          <div class="field" style="flex: 1; min-width: 220px">
+            <label>
+              {{ store.language === 'en'
+                ? 'Customer WhatsApp / Mobile Number (optional — leave blank to pick any contact)'
+                : 'ग्राहक का WhatsApp / मोबाइल नंबर (खाली छोड़ने पर WhatsApp में कॉन्टैक्ट चुन सकते हैं)' }}
+            </label>
+            <input
+              v-model="recipientPhone"
+              class="input"
+              placeholder="e.g. 9876543210 or +919876543210"
+            />
+          </div>
+          <div v-if="normalizeWhatsAppPhone(recipientPhone)" class="pill pill-verified" style="margin-top: 1.35rem">
+            +{{ normalizeWhatsAppPhone(recipientPhone) }}
+          </div>
+        </div>
+
         <div class="grid-3">
-          <button class="btn btn-primary" @click="downloadPdf">
+          <button type="button" class="btn btn-primary" @click="downloadPdf">
             <Download :size="18" /> Download PDF
           </button>
-          <button class="btn btn-emerald" @click="openWhatsApp">
+          <a
+            :href="whatsappHref"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-emerald"
+          >
             <MessageCircle :size="18" /> Share on WhatsApp
-          </button>
-          <button class="btn btn-secondary" @click="openSms">
+          </a>
+          <a
+            :href="smsHref"
+            class="btn btn-secondary"
+          >
             <Smartphone :size="18" /> Share via SMS
-          </button>
+          </a>
         </div>
 
         <div class="row">
-          <button class="btn btn-secondary btn-sm" @click="nativeSharePdf">
+          <button type="button" class="btn btn-secondary btn-sm" @click="nativeSharePdf">
             <Share2 :size="15" /> Native Share (PDF/App)
           </button>
-          <button class="btn btn-secondary btn-sm" @click="copyText(createdShare.whatsapp_message, 'WhatsApp message copied!')">
+          <button type="button" class="btn btn-secondary btn-sm" @click="copyText(liveWhatsappMessage, 'WhatsApp message copied!')">
             <Copy :size="15" /> Copy WhatsApp message
           </button>
-          <button class="btn btn-secondary btn-sm" @click="copyText(createdShare.sms_message, 'SMS message copied!')">
+          <button type="button" class="btn btn-secondary btn-sm" @click="copyText(liveSmsMessage, 'SMS message copied!')">
             <Copy :size="15" /> Copy SMS message
           </button>
-          <button class="btn btn-secondary btn-sm" @click="router.push(`/invoices/verify/${createdShare.share_token}`)">
+          <button type="button" class="btn btn-secondary btn-sm" @click="router.push(`/invoices/verify/${createdShare.share_token}`)">
             <ExternalLink :size="15" /> Open QR Verify Page
           </button>
         </div>
@@ -391,16 +458,17 @@ onMounted(async () => {
         <div class="card stack" style="align-items: center; text-align: center">
           <strong style="font-size: 0.96rem">Scan QR to Verify Invoice</strong>
           <img
-            :src="`/api/v1/invoices/public/${createdShare.share_token}/qr`"
+            :src="`/api/v1/invoices/public/${encodeURIComponent(createdShare.share_token)}/qr`"
             alt="Invoice Verification QR Code"
             class="qr-preview"
           />
-          <div class="small muted" style="word-break: break-all; width: 100%">
-            {{ createdShare.verify_url }}
+          <div class="small muted">
+            Valid 30 days · Works across devices
           </div>
           <button
+            type="button"
             class="btn btn-secondary btn-sm btn-block"
-            @click="copyText(createdShare.verify_url, 'Verification link copied!')"
+            @click="copyText(liveVerifyUrl, 'Verification link copied!')"
           >
             <Copy :size="14" /> Copy Verification Link
           </button>
@@ -420,7 +488,7 @@ onMounted(async () => {
                 @click="shareMsgTab = 'sms'"
               >SMS</button>
             </div>
-            <pre class="msg-text">{{ shareMsgTab === 'whatsapp' ? createdShare.whatsapp_message : createdShare.sms_message }}</pre>
+            <pre class="msg-text">{{ shareMsgTab === 'whatsapp' ? liveWhatsappMessage : liveSmsMessage }}</pre>
           </div>
         </div>
       </div>
@@ -678,6 +746,16 @@ onMounted(async () => {
 .success-card {
   background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 50%);
   border-color: var(--emerald-border);
+}
+.recipient-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.65rem 0.85rem;
 }
 .ok-icon {
   width: 48px;

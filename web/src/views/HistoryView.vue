@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { FileText, Trash2, Eye, Plus, Search, FilePlus2, Download, ExternalLink } from 'lucide-vue-next'
 import StatusBadge from '../components/StatusBadge.vue'
-import { api } from '../services/api'
+import { api, getLocalInvoiceRecords, removeLocalInvoiceRecord } from '../services/api'
 import { store } from '../stores/appStore'
 import { formatINR } from '../utils/format'
 import { t } from '../i18n/messages'
@@ -42,7 +42,7 @@ const filteredInvoices = computed(() => {
 
 async function downloadInvPdf(inv) {
   try {
-    const blob = await api.fetchInvoicePdfBlob(inv.id)
+    const blob = await api.fetchInvoicePdfBlob(inv.id, inv.latest_share?.share_token)
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -57,7 +57,8 @@ async function downloadInvPdf(inv) {
 async function deleteInv(id) {
   if (!window.confirm('Delete this generated invoice permanently?')) return
   try {
-    await api.deleteInvoice(id)
+    await api.deleteInvoice(id).catch(() => {})
+    removeLocalInvoiceRecord(id)
     invoices.value = invoices.value.filter((i) => i.id !== id)
     store.showToast('Invoice deleted.')
   } catch (err) {
@@ -85,7 +86,10 @@ onMounted(async () => {
   try {
     await store.loadBills()
     const invRes = await api.listInvoices().catch(() => ({ invoices: [] }))
-    invoices.value = invRes.invoices || []
+    const serverList = invRes.invoices || []
+    const localList = getLocalInvoiceRecords()
+    const seen = new Set(serverList.map((i) => i.id))
+    invoices.value = [...serverList, ...localList.filter((i) => !seen.has(i.id))]
   } finally {
     loading.value = false
   }

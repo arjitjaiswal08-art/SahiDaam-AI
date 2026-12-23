@@ -117,7 +117,11 @@ export const api = {
   updateInvoicePayment: (id, payload) => request(`/invoices/${id}/payment`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteInvoice: (id) => request(`/invoices/${id}`, { method: 'DELETE' }),
   publicVerifyInvoice: (token) => request(`/invoices/public/${token}`),
-  fetchInvoicePdfBlob: async (id) => {
+  fetchInvoicePdfBlob: async (id, shareToken = null) => {
+    if (shareToken) {
+      const pubRes = await fetch(`${API_BASE}/invoices/public/${encodeURIComponent(shareToken)}/pdf`)
+      if (pubRes.ok) return pubRes.blob()
+    }
     const token = getToken()
     const res = await fetch(`${API_BASE}/invoices/${id}/pdf`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -125,4 +129,40 @@ export const api = {
     if (!res.ok) throw new Error('Unable to download PDF')
     return res.blob()
   },
+}
+
+const LOCAL_INVOICES_KEY = 'sahidaam_saved_invoices_v1'
+
+export function saveLocalInvoiceRecord(invoice, share) {
+  if (!invoice || !invoice.id) return
+  try {
+    const existing = getLocalInvoiceRecords()
+    const record = {
+      ...invoice,
+      latest_share: share || invoice.latest_share || null,
+    }
+    const filtered = existing.filter((i) => i.id !== invoice.id)
+    filtered.unshift(record)
+    localStorage.setItem(LOCAL_INVOICES_KEY, JSON.stringify(filtered.slice(0, 50)))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getLocalInvoiceRecords() {
+  try {
+    const raw = localStorage.getItem(LOCAL_INVOICES_KEY)
+    return raw ? JSON.parse(raw) : []
+  } catch {
+    return []
+  }
+}
+
+export function removeLocalInvoiceRecord(id) {
+  try {
+    const filtered = getLocalInvoiceRecords().filter((i) => i.id !== id)
+    localStorage.setItem(LOCAL_INVOICES_KEY, JSON.stringify(filtered))
+  } catch {
+    // ignore
+  }
 }

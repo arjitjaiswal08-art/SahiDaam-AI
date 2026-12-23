@@ -154,8 +154,13 @@ def generate_invoice_pdf_bytes(invoice_dict: dict, verify_url: str) -> bytes:
     # Bottom section: QR verification (left) + Totals box (right)
     y_bot = pdf.get_y()
 
-    # Generate QR code PNG temp file
-    qr = qrcode.QRCode(version=1, box_size=5, border=2)
+    # Generate QR code PNG temp file (low error correction keeps dense stateless tokens crisp & scannable)
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_L,
+        box_size=5,
+        border=2,
+    )
     qr.add_data(verify_url)
     qr.make(fit=True)
     img = qr.make_image(fill_color="#1c1917", back_color="#ffffff")
@@ -169,14 +174,22 @@ def generate_invoice_pdf_bytes(invoice_dict: dict, verify_url: str) -> bytes:
         if tmp_qr_path and Path(tmp_qr_path).exists():
             Path(tmp_qr_path).unlink(missing_ok=True)
 
+    host_hint = verify_url.split("/#/")[0] if "/#/" in verify_url else "SahiDaam AI"
     pdf.set_xy(49, y_bot + 3)
     pdf.set_font("Helvetica", "B", 9)
     pdf.set_text_color(120, 53, 15)
-    pdf.cell(62, 5, "Scan to Verify Invoice", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(62, 5, "Scan QR to Verify Invoice", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_x(49)
     pdf.set_font("Helvetica", "", 7.5)
     pdf.set_text_color(87, 83, 78)
-    pdf.multi_cell(58, 3.8, _safe_text(f"Verify digital record & math at:\n{verify_url}"))
+    pdf.multi_cell(
+        58,
+        4.0,
+        _safe_text(
+            f"Scan with any phone camera to verify digital invoice #{invoice_dict.get('invoice_number')} "
+            f"and download PDF on {host_hint}."
+        ),
+    )
 
     # Totals summary
     rows = [
