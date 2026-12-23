@@ -145,7 +145,8 @@ def test_stateless_share_token_survives_serverless_cold_start():
         )
         assert res.status_code == 201
         token = res.get_json()["share"]["share_token"]
-        assert token.startswith("s1.")
+        assert token.startswith("s2.")
+        assert len(token) < 260
 
     # Brand-new serverless instance with empty DB
     app_b = create_app(TestConfig)

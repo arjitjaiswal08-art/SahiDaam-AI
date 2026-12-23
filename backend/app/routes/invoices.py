@@ -37,86 +37,139 @@ def _next_invoice_number() -> str:
 
 def _encode_signed_share_token(inv_dict: dict, expires_days: int = 30) -> str:
     """
-    Create a compact, tamper-proof, stateless verification token containing the
-    essential invoice snapshot. Works reliably across serverless cold starts and
-    multiple Vercel containers even when using ephemeral /tmp SQLite.
+    Create an ultra-compact, tamper-proof, stateless verification token (s2.*)
+    storing only primary inputs and deterministically recomputing totals on decode
+    (~160 chars vs ~420 chars) so QR codes stay crisp and low-density.
     """
-    exp_ts = int((datetime.now(timezone.utc) + timedelta(days=expires_days)).timestamp())
-    compact_payload = {
-        "exp": exp_ts,
-        "inv": {
-            "id": inv_dict.get("id"),
-            "invoice_number": inv_dict.get("invoice_number"),
-            "invoice_date": inv_dict.get("invoice_date"),
-            "mode": inv_dict.get("mode"),
-            "document_label": inv_dict.get("document_label"),
-            "is_gst_invoice": inv_dict.get("is_gst_invoice"),
-            "shop_name": inv_dict.get("shop_name"),
-            "shop_phone": inv_dict.get("shop_phone"),
-            "shop_address": inv_dict.get("shop_address"),
-            "seller_gstin": inv_dict.get("seller_gstin"),
-            "customer_name": inv_dict.get("customer_name"),
-            "customer_phone": inv_dict.get("customer_phone"),
-            "metal_value_total": inv_dict.get("metal_value_total"),
-            "making_total": inv_dict.get("making_total"),
-            "other_total": inv_dict.get("other_total"),
-            "discount_total": inv_dict.get("discount_total"),
-            "taxable_amount": inv_dict.get("taxable_amount"),
-            "gst_rate_pct": inv_dict.get("gst_rate_pct"),
-            "tax_total": inv_dict.get("tax_total"),
-            "grand_total": inv_dict.get("grand_total"),
-            "currency": inv_dict.get("currency", "INR"),
-            "payment_status": inv_dict.get("payment_status"),
-            "payment_method": inv_dict.get("payment_method"),
-            "terms_and_conditions": inv_dict.get("terms_and_conditions"),
-            "items": [
-                {
-                    "id": it.get("id"),
-                    "category": it.get("category"),
-                    "product_name": it.get("product_name"),
-                    "purity": it.get("purity"),
-                    "hsn_code": it.get("hsn_code"),
-                    "weight_g": it.get("weight_g"),
-                    "rate_per_g": it.get("rate_per_g"),
-                    "metal_value": it.get("metal_value"),
-                    "making_charge": it.get("making_charge"),
-                    "other_charge": it.get("other_charge"),
-                    "discount": it.get("discount"),
-                    "line_subtotal": it.get("line_subtotal"),
-                }
-                for it in (inv_dict.get("items") or [])
-            ],
-        },
-    }
-    raw = json.dumps(compact_payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    exp_days = int((datetime.now(timezone.utc) + timedelta(days=expires_days)).timestamp()) // 60
+    items_arr = [
+        [
+            "s" if (it.get("category") == "silver") else ("o" if it.get("category") == "other" else "g"),
+            it.get("product_name") or "",
+            it.get("purity") or "",
+            it.get("weight_g") or 0,
+            it.get("rate_per_g") or 0,
+            it.get("making_charge") or 0,
+            it.get("other_charge") or 0,
+            it.get("discount") or 0,
+        ]
+        for it in (inv_dict.get("items") or [])
+    ]
+    arr = [
+        exp_days,
+        inv_dict.get("invoice_number") or "",
+        inv_dict.get("invoice_date") or "",
+        1 if inv_dict.get("is_gst_invoice") else 0,
+        inv_dict.get("shop_name") or "",
+        inv_dict.get("shop_phone") or "",
+        inv_dict.get("shop_address") or "",
+        inv_dict.get("seller_gstin") or "",
+        inv_dict.get("customer_name") or "",
+        inv_dict.get("customer_phone") or "",
+        inv_dict.get("gst_rate_pct") or 0,
+        inv_dict.get("payment_status") or "paid",
+        inv_dict.get("payment_method") or "upi",
+        items_arr,
+    ]
+    raw = json.dumps(arr, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     compressed = zlib.compress(raw, level=9)
     b64 = base64.urlsafe_b64encode(compressed).decode("ascii").rstrip("=")
     secret = current_app.config["JWT_SECRET_KEY"].encode("utf-8")
-    sig = hmac.new(secret, b64.encode("ascii"), hashlib.sha256).digest()[:16]
+    sig = hmac.new(secret, b64.encode("ascii"), hashlib.sha256).digest()[:12]
     sig_b64 = base64.urlsafe_b64encode(sig).decode("ascii").rstrip("=")
-    return f"s1.{b64}.{sig_b64}"
+    return f"s2.{b64}.{sig_b64}"
 
 
 def _decode_signed_share_token(token: str) -> dict | None:
-    if not token or not token.startswith("s1."):
+    if not token or not (token.startswith("s2.") or token.startswith("s1.")):
         return None
     parts = token.split(".")
     if len(parts) != 3:
         return None
-    _, b64, sig_b64 = parts
+    ver, b64, sig_b64 = parts
     secret = current_app.config["JWT_SECRET_KEY"].encode("utf-8")
-    expected_sig = hmac.new(secret, b64.encode("ascii"), hashlib.sha256).digest()[:16]
+    sig_len = 12 if ver == "s2" else 16
+    expected_sig = hmac.new(secret, b64.encode("ascii"), hashlib.sha256).digest()[:sig_len]
     expected_b64 = base64.urlsafe_b64encode(expected_sig).decode("ascii").rstrip("=")
     if not hmac.compare_digest(sig_b64, expected_b64):
         return None
     try:
         padded = b64 + "=" * ((4 - len(b64) % 4) % 4)
         raw = zlib.decompress(base64.urlsafe_b64decode(padded))
-        data = json.loads(raw.decode("utf-8"))
-        exp_ts = int(data.get("exp", 0))
-        if exp_ts < int(datetime.now(timezone.utc).timestamp()):
+        parsed = json.loads(raw.decode("utf-8"))
+        now_ts = int(datetime.now(timezone.utc).timestamp())
+        if ver == "s1":
+            exp_ts = int(parsed.get("exp", 0))
+            return parsed if exp_ts >= now_ts else None
+
+        exp_ts = int(parsed[0]) * 60
+        if exp_ts < now_ts:
             return None
-        return data
+        is_gst = bool(parsed[3])
+        cat_map = {"g": "gold", "s": "silver", "o": "other"}
+        items = []
+        metal_tot = Decimal("0.00")
+        making_tot = Decimal("0.00")
+        other_tot = Decimal("0.00")
+        disc_tot = Decimal("0.00")
+        for row in (parsed[13] or []):
+            wt = to_decimal(row[3], Decimal("0"))
+            rate = q2(to_decimal(row[4], Decimal("0")))
+            mk = q2(to_decimal(row[5], Decimal("0")))
+            oth = q2(to_decimal(row[6], Decimal("0")))
+            dsc = q2(to_decimal(row[7], Decimal("0")))
+            mval = q2(wt * rate)
+            lsub = q2(mval + mk + oth - dsc)
+            metal_tot += mval
+            making_tot += mk
+            other_tot += oth
+            disc_tot += dsc
+            items.append({
+                "category": cat_map.get(row[0], "gold"),
+                "product_name": row[1],
+                "purity": row[2] or None,
+                "hsn_code": "7113",
+                "weight_g": float(wt),
+                "rate_per_g": float(rate),
+                "metal_value": float(mval),
+                "making_charge": float(mk),
+                "other_charge": float(oth),
+                "discount": float(dsc),
+                "line_subtotal": float(lsub),
+            })
+
+        gst_pct = q2(to_decimal(parsed[10], Decimal("0")))
+        taxable = max(Decimal("0.00"), q2(metal_tot + making_tot + other_tot - disc_tot))
+        tax_tot = q2((taxable * gst_pct) / Decimal("100"))
+        grand_tot = q2(taxable + tax_tot)
+
+        return {
+            "exp": exp_ts,
+            "inv": {
+                "invoice_number": parsed[1],
+                "invoice_date": parsed[2],
+                "document_label": "gst_tax_invoice" if is_gst else "retail_receipt",
+                "is_gst_invoice": is_gst,
+                "shop_name": parsed[4],
+                "shop_phone": parsed[5] or None,
+                "shop_address": parsed[6] or None,
+                "seller_gstin": parsed[7] or None,
+                "customer_name": parsed[8],
+                "customer_phone": parsed[9] or None,
+                "metal_value_total": float(q2(metal_tot)),
+                "making_total": float(q2(making_tot)),
+                "other_total": float(q2(other_tot)),
+                "discount_total": float(q2(disc_tot)),
+                "taxable_amount": float(taxable),
+                "gst_rate_pct": float(gst_pct),
+                "tax_total": float(tax_tot),
+                "grand_total": float(grand_tot),
+                "currency": "INR",
+                "payment_status": parsed[11],
+                "payment_method": parsed[12],
+                "items": items,
+            },
+        }
     except Exception:
         return None
 

@@ -67,11 +67,22 @@ export const api = {
 
   // Prices
   latestPrices: (params = {}) => {
-    const qs = new URLSearchParams(params).toString()
+    const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''))
+    const qs = new URLSearchParams(clean).toString()
     return request(`/prices/latest${qs ? '?' + qs : ''}`)
   },
-  priceHistory: (product, purity, days = 7) =>
-    request(`/prices/history?product=${product}&purity=${encodeURIComponent(purity)}&days=${days}`),
+  priceHistory: (product, purity, days = 7, state = '', city = '') => {
+    const qs = new URLSearchParams({
+      product,
+      purity,
+      days: String(days),
+      ...(state ? { state } : {}),
+      ...(city ? { city } : {}),
+    }).toString()
+    return request(`/prices/history?${qs}`)
+  },
+  priceLocations: () => request('/prices/locations'),
+  priceDirectory: (q = '') => request(`/prices/directory${q ? '?q=' + encodeURIComponent(q) : ''}`),
   priceSources: () => request('/prices/sources'),
   comparePrice: (params) => request(`/prices/compare?${new URLSearchParams(params).toString()}`),
 

@@ -48,8 +48,28 @@ def test_prices_and_purity_adjusted_silver_925(client):
     latest = client.get("/api/v1/prices/latest?product=gold&purity=22K&unit=10g")
     assert latest.status_code == 200
     rate = latest.get_json()["rate"]
-    assert rate["reference_price"] == 114578.0
+    assert rate["reference_price"] == 115600.0
     assert rate["is_live"] is False  # Never falsely claim snapshot is live
+
+    # Regional city differential: Delhi (+150/10g over Mumbai/National IBJA baseline)
+    delhi = client.get("/api/v1/prices/latest?product=gold&purity=22K&unit=10g&state=Delhi&city=New+Delhi")
+    assert delhi.status_code == 200
+    d_rate = delhi.get_json()["rate"]
+    assert d_rate["reference_price"] == 115750.0
+    assert d_rate["location"] == "New Delhi, Delhi"
+
+    # All-India locations catalogue & directory search
+    loc_resp = client.get("/api/v1/prices/locations")
+    assert loc_resp.status_code == 200
+    assert loc_resp.get_json()["state_count"] >= 36
+    assert loc_resp.get_json()["city_count"] >= 100
+
+    ayodhya_dir = client.get("/api/v1/prices/directory?q=Ayodhya")
+    assert ayodhya_dir.status_code == 200
+    rows = ayodhya_dir.get_json()["directory"]
+    assert len(rows) == 1
+    assert rows[0]["city"] == "Ayodhya"
+    assert rows[0]["state"] == "Uttar Pradesh"
 
     silver925 = client.get("/api/v1/prices/latest?product=silver&purity=925&unit=g")
     assert silver925.status_code == 200

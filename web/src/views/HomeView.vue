@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Camera, TrendingUp, MessageCircle, FileText, Globe, ShieldCheck, ArrowRight, Sparkles } from 'lucide-vue-next'
+import LocationSelectorBar from '../components/LocationSelectorBar.vue'
 import { store } from '../stores/appStore'
 import { api } from '../services/api'
 import { t } from '../i18n/messages'
@@ -80,6 +81,8 @@ function badgeClassFor(id) {
         </span>
       </div>
 
+      <LocationSelectorBar :show-popular="true" />
+
       <div class="grid-4">
         <div class="card rate-card" @click="router.push('/prices')">
           <div class="rate-label">{{ labels.home.gold24 }}</div>
@@ -105,7 +108,8 @@ function badgeClassFor(id) {
 
       <div v-if="gold22" class="soft small">
         {{ labels.home.sourceLabel }}
-        <strong>{{ gold22.source_name }}</strong> · {{ gold22.observed_at_ist }}
+        <strong>{{ gold22.source_name }}</strong> ·
+        <strong>{{ gold22.location }}</strong> · {{ gold22.observed_at_ist }}
       </div>
     </section>
 

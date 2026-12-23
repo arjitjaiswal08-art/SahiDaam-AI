@@ -84,6 +84,8 @@ def _run_analysis(bill: Bill, language: str = "hi") -> BillAnalysis:
         rounding_tolerance=current_app.config.get("ROUNDING_TOLERANCE_INR", "1.00"),
     )
 
+    user_state = bill.user.state if bill.user else None
+    user_city = bill.user.district if bill.user else None
     comparisons = []
     for it in bill.items:
         cmp_res = compare_rate_with_benchmark(
@@ -92,6 +94,8 @@ def _run_analysis(bill: Bill, language: str = "hi") -> BillAnalysis:
             billed_rate=it.billed_rate,
             billed_rate_unit=it.billed_rate_unit,
             review_threshold_pct=current_app.config.get("RATE_REVIEW_THRESHOLD_PCT", "5.0"),
+            state=user_state,
+            city=user_city,
         )
         comparisons.append({
             "item_id": it.id,

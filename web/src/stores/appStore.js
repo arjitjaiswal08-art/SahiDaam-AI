@@ -5,6 +5,9 @@ export const store = reactive({
   user: null,
   language: localStorage.getItem('sahidaam_lang') || 'hi',
   largeText: localStorage.getItem('sahidaam_large_text') === '1',
+  selectedState: localStorage.getItem('sahidaam_state') || 'All India (National)',
+  selectedCity: localStorage.getItem('sahidaam_city') || 'National Benchmark (IBJA)',
+  locations: { states: [], popular_cities: [], state_count: 0, city_count: 0 },
   rates: [],
   samples: [],
   bills: [],
@@ -66,11 +69,35 @@ export const store = reactive({
     return true
   },
 
+  async setLocation(state, city) {
+    this.selectedState = state || 'All India (National)'
+    this.selectedCity = city || 'National Benchmark (IBJA)'
+    localStorage.setItem('sahidaam_state', this.selectedState)
+    localStorage.setItem('sahidaam_city', this.selectedCity)
+    try {
+      const ratesRes = await api.latestPrices({ state: this.selectedState, city: this.selectedCity })
+      this.rates = ratesRes.rates || []
+      localStorage.setItem('sahidaam_cached_rates', JSON.stringify(this.rates))
+    } catch {
+      // keep existing rates on transient error
+    }
+    if (this.user && this.selectedState !== 'All India (National)') {
+      api.updateMe({ state: this.selectedState, district: this.selectedCity }).catch(() => {})
+    }
+  },
+
   async loadPublicData() {
     try {
-      const [ratesRes, samplesRes] = await Promise.all([api.latestPrices(), api.listSamples()])
+      const [ratesRes, samplesRes, locRes] = await Promise.all([
+        api.latestPrices({ state: this.selectedState, city: this.selectedCity }),
+        api.listSamples(),
+        api.priceLocations().catch(() => ({ states: [], popular_cities: [] })),
+      ])
       this.rates = ratesRes.rates || []
       this.samples = samplesRes.samples || []
+      if (locRes?.states?.length) {
+        this.locations = locRes
+      }
       localStorage.setItem('sahidaam_cached_rates', JSON.stringify(this.rates))
     } catch {
       const cached = localStorage.getItem('sahidaam_cached_rates')

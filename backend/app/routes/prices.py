@@ -3,7 +3,9 @@ from flask import Blueprint, current_app, jsonify, request
 from app.models import PriceSource, Product
 from app.services.price_service import (
     compare_rate_with_benchmark,
+    get_all_india_city_directory,
     get_latest_rates,
+    get_locations_catalogue,
     get_price_history,
     get_reference_rate,
 )
@@ -12,14 +14,27 @@ from app.utils.auth import error_response
 prices_bp = Blueprint("prices", __name__, url_prefix="/api/v1/prices")
 
 
+@prices_bp.get("/locations")
+def locations():
+    return jsonify({"success": True, **get_locations_catalogue()}), 200
+
+
+@prices_bp.get("/directory")
+def city_directory():
+    q = request.args.get("q")
+    return jsonify({"success": True, **get_all_india_city_directory(q)}), 200
+
+
 @prices_bp.get("/latest")
 def latest_prices():
     product = request.args.get("product")
     purity = request.args.get("purity")
     unit = request.args.get("unit")
+    state = request.args.get("state")
+    city = request.args.get("city")
 
     if product and purity:
-        rate = get_reference_rate(product, purity, target_unit=unit)
+        rate = get_reference_rate(product, purity, target_unit=unit, state=state, city=city)
         if not rate:
             return error_response(
                 "INSUFFICIENT_PRICE_DATA",
@@ -28,7 +43,7 @@ def latest_prices():
             )
         return jsonify({"success": True, "rate": rate}), 200
 
-    rates = get_latest_rates(product_slug=product, purity=purity, unit=unit)
+    rates = get_latest_rates(product_slug=product, purity=purity, unit=unit, state=state, city=city)
     return jsonify({"success": True, "rates": rates}), 200
 
 
@@ -37,7 +52,9 @@ def price_history():
     product = request.args.get("product", "gold")
     purity = request.args.get("purity", "22K" if product == "gold" else "999")
     days = min(max(int(request.args.get("days", 7)), 1), 90)
-    history = get_price_history(product, purity, days=days)
+    state = request.args.get("state")
+    city = request.args.get("city")
+    history = get_price_history(product, purity, days=days, state=state, city=city)
     return jsonify({
         "success": True,
         "product": product,
@@ -63,6 +80,8 @@ def compare_price():
     purity = request.args.get("purity")
     billed_rate = request.args.get("billed_rate")
     unit = request.args.get("unit", "10g" if product == "gold" else "g")
+    state = request.args.get("state")
+    city = request.args.get("city")
 
     if billed_rate is None:
         return error_response("MISSING_BILLED_RATE", "Query parameter 'billed_rate' is required.", 400)
@@ -77,5 +96,7 @@ def compare_price():
         billed_rate=billed_rate,
         billed_rate_unit=unit,
         review_threshold_pct=current_app.config.get("RATE_REVIEW_THRESHOLD_PCT", "5.0"),
+        state=state,
+        city=city,
     )
     return jsonify({"success": True, "comparison": comparison}), 200

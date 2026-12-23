@@ -39,6 +39,15 @@ const liveWhatsappMessage = computed(() => {
   if (!createdInvoice.value || !createdShare.value) return ''
   const inv = createdInvoice.value
   const docType = inv.is_gst_invoice ? 'GST Tax Invoice' : 'Digital Bill'
+  if (store.language === 'en') {
+    return [
+      `Hello ${inv.customer_name},`,
+      `Your ${docType} from ${inv.shop_name} is ready.`,
+      `Invoice #: ${inv.invoice_number}`,
+      `Total Amount: ${formatINR(inv.grand_total)} (${inv.payment_status.toUpperCase()})`,
+      `Verify & Download PDF: ${liveVerifyUrl.value}`,
+    ].join('\n')
+  }
   return [
     `नमस्ते ${inv.customer_name} जी,`,
     `${inv.shop_name} की ओर से आपका ${docType} तैयार है।`,
@@ -682,13 +691,13 @@ onMounted(async () => {
 }
 @media (min-width: 900px) {
   .preview-split {
-    grid-template-columns: 1fr 290px;
+    grid-template-columns: minmax(0, 1fr) 310px;
     align-items: start;
   }
 }
 .qr-preview {
-  width: 156px;
-  height: 156px;
+  width: 164px;
+  height: 164px;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: #fff;
@@ -696,6 +705,7 @@ onMounted(async () => {
 }
 .msg-preview {
   width: 100%;
+  min-width: 0;
   text-align: left;
   border-top: 1px solid var(--border);
   padding-top: 0.65rem;
@@ -717,8 +727,13 @@ onMounted(async () => {
 .msg-text {
   margin: 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+  overflow-x: hidden;
   font-family: inherit;
   font-size: 0.78rem;
+  line-height: 1.45;
   color: var(--text-muted);
   background: #fbf9f5;
   border: 1px solid var(--border);
